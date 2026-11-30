@@ -266,7 +266,7 @@ const COMMON = [
 
 const ORDERS = [
   { id:'cheer', name:'意気昂揚', desc:'味方1人のテンションを+1する。毎ターン使える（無料）。', target:'味方1人' },
-  { id:'analyze', name:'精密解析', desc:'敵1体を解析し、次の攻撃を+20%する。1戦1回。', target:'敵1体' },
+  { id:'analyze', name:'精密解析', desc:'敵1体に弱点を付与。対象への次の攻撃1回（多段は全ヒット）を+20%する。1戦1回。', target:'敵1体' },
   { id:'dodge', name:'絶対回避', desc:'味方1人が次に受ける攻撃を1回無効にする。1戦1回。', target:'味方1人' },
   { id:'again', name:'命令再起', desc:'味方1人がこのターンもう一度行動できる。1戦1回。', target:'味方1人' },
 ];
@@ -594,7 +594,8 @@ function critText(m, skill) {
   let raw = skill.base + m.atk * 0.5;
   if (has(m, 'atkUp')) raw *= 1.25;
   raw *= 1.8;
-  return `会心 ${Math.max(1, Math.floor(raw))}`;
+  const hits = skill.hits || 1;
+  return `会心 ${Math.max(1, Math.floor(raw))}${hits > 1 ? `×${hits}` : ''}`;
 }
 function expectedText(m, skill) {
   if (skill.base) {
@@ -666,15 +667,15 @@ function resolveAction(m, id, ev, target) {
 function memberAttack(m, skill, ev, target) {
   const hits = skill.hits || 1;
   let foe = target || null;
+  const analysisTarget = foe && foe.analyzed ? foe : null;
+  let dealt = false;
   for (let i = 0; i < hits; i += 1) {
     if (!foe || foe.hp <= 0) {
       foe = G.foes.find((f) => f.id === G.targetId && f.hp > 0) || G.foes.find((f) => f.hp > 0);
     }
-    if (!foe) return;
+    if (!foe) break;
     const crit = Math.random() < 0.15;
-    const analyzed = foe.analyzed;
     let raw = attackRaw(m, skill, foe, crit);
-    if (analyzed) foe.analyzed = false;
     if (foe.block > 0) {
       const a = Math.min(foe.block, raw);
       foe.block -= a; raw -= a;
@@ -682,6 +683,7 @@ function memberAttack(m, skill, ev, target) {
     }
     if (raw <= 0) { emit(ev, `${foe.name}は攻撃を防いだ`, null, { kind:'block' }); continue; }
     foe.hp = Math.max(0, foe.hp - raw);
+    dealt = true;
     emit(ev, `${m.name}の${skill.name}！ ${foe.name}に ${raw} ダメージ${crit ? '（会心）' : ''}`,
       { side:'foe', id:foe.id, dmg:raw, kind:'dmg', crit });
     if (foe.hp <= 0) {
@@ -689,6 +691,7 @@ function memberAttack(m, skill, ev, target) {
       if (G.targetId === foe.id) G.targetId = (G.foes.find((f) => f.hp > 0) || {}).id;
     }
   }
+  if (analysisTarget && (dealt || analysisTarget.hp <= 0)) analysisTarget.analyzed = false;
 }
 
 function resolveEnemyIntent(f, ev) {
@@ -754,7 +757,7 @@ function currentMember() {
 }
 
 function reorderMember(id) {
-  if (!G || G.phase !== 'main' || P.playing) return;
+  if (!G || G.phase !== 'main' || P.playing || G.pendingAction) return;
   if (!G.queue.includes(id)) return;
   G.order = [id, ...G.order.filter((x) => x !== id)];
   G.queue = G.order.filter((x) => G.queue.includes(x));
@@ -1030,7 +1033,7 @@ function battleHtml() {
       ${badge ? `<div class="forecast">${badge}</div>` : ''}
       <div class="bar"><i style="width:${pct(hp, f.maxHp)}%"></i></div>
       <div class="nums"><span>HP ${hp}</span><span>${fblock(f) > 0 ? `🛡${fblock(f)}` : ''}</span></div>
-      <div class="chips">${statusChips(fstatuses(f))}${fanalyzed(f) ? '<span class="st atkUp">弱点</span>' : ''}</div>
+      <div class="chips">${statusChips(fstatuses(f))}${fanalyzed(f) ? '<span class="st atkUp">弱点1回</span>' : ''}</div>
       ${floatFor('foe', f.id)}
     </div>`;
   }).join('');
@@ -1038,9 +1041,9 @@ function battleHtml() {
   const party = G.members.map((m) => {
     const hp = mhp(m);
     const active = canAct && actor.id === m.id;
-    const pick = allyPick && m.hp > 0;
+    const pick = allyPick && m.hp > 0 && !(pendingSkill && pendingSkill.heal && m.hp >= m.maxHp);
     const qi = inMain ? G.queue.indexOf(m.id) : -1;
-    const reorderable = inMain && qi > 0 && !P.playing && !allyPick;
+    const reorderable = inMain && qi > 0 && !P.playing && !allyPick && !pendingAct;
     const cardAct = pick ? 'pick-ally' : reorderable ? 'reorder' : null;
     const badge = pick ? (pendingSkill ? allyEffectBadge(actor, pendingSkill, m) : orderBadge(pending)) : '';
     return `<div class="pc ${pick ? 'pick' : ''} ${reorderable ? 'reorderable' : ''} ${active ? 'active' : ''} ${hp <= 0 ? 'down' : ''} ${P.fx && P.fx.side === 'member' && P.fx.id === m.id && (P.fx.kind === 'dmg' || P.fx.kind === 'poison') ? 'shake' : ''}" ${cardAct ? `data-act="${cardAct}" data-id="${m.id}"` : ''}>
@@ -1255,7 +1258,13 @@ app.addEventListener('click', (e) => {
     render();
     return;
   }
-  if (a === 'restart') { G = null; P.feed = []; render(); return; }
+  if (a === 'restart') {
+    clearTimers();
+    P.playing = false; P.queue = []; P.done = null; P.view = null; P.fx = null;
+    G = null; P.feed = [];
+    render();
+    return;
+  }
   if (a === 'stop-auto') { if (G) G.auto = false; render(); return; }
   if (a === 'log-expand') { if (G) { G.logOpen = true; render(); } return; }
   if (a === 'log-close') { if (G) { G.logOpen = false; render(); } return; }
