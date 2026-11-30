@@ -100,6 +100,13 @@ html, body {
 .actorline { font-size:12px; color:var(--dim); }
 .actorline b { color:var(--gold); }
 .actions { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; }
+.actwrap { position:relative; }
+.actwrap .actbtn { width:100%; height:100%; }
+.info { position:absolute; top:2px; right:2px; width:22px; height:22px; border-radius:50%; border:1px solid var(--line); background:#0b1226; color:var(--cyan); font-family:inherit; font-size:11px; line-height:1; padding:0; cursor:pointer; z-index:2; }
+.info:active { transform:scale(.95); }
+.orderwrap { position:relative; }
+.orderwrap .order { width:100%; height:100%; }
+.orderwrap .info { width:18px; height:18px; font-size:10px; top:1px; right:1px; }
 .actbtn {
   font-family:inherit; color:var(--text); background:#1a2444; border:1px solid var(--line);
   border-radius:9px; padding:6px 4px; text-align:center; cursor:pointer;
@@ -361,7 +368,7 @@ function createGame(key) {
     queue: MEMBERS.map((m) => m.id),
     actedCount: 0,
     members, foes, uses, targetId:foes[0].id,
-    taunt:0, pendingOrder:null, pendingAction:null, detailOpen:false, cmdUsed:{ analyze:false, dodge:false, again:false },
+    taunt:0, pendingOrder:null, pendingAction:null, detailView:null, cmdUsed:{ analyze:false, dodge:false, again:false },
     extraFor:null, extraActive:null, auto:false, over:null, logOpen:false,
   };
 }
@@ -404,7 +411,7 @@ function startScenario(key) {
 
 function beginAllySetup() {
   if (G.over) return endBattle();
-  G.side = 'ally'; G.phase = 'setup'; G.pendingOrder = null; G.pendingAction = null; G.detailOpen = false;
+  G.side = 'ally'; G.phase = 'setup'; G.pendingOrder = null; G.pendingAction = null; G.detailView = null;
   const ev = [header('味方 セットアップ')];
   emit(ev, `敵の意図：${intentLine()}`);
   play(ev, beginCommander);
@@ -412,7 +419,7 @@ function beginAllySetup() {
 
 function beginCommander() {
   if (G.over) return endBattle();
-  G.side = 'ally'; G.phase = 'commander'; G.pendingOrder = null; G.pendingAction = null; G.detailOpen = false;
+  G.side = 'ally'; G.phase = 'commander'; G.pendingOrder = null; G.pendingAction = null; G.detailView = null;
   const ev = [header('味方 指揮官')];
   emit(ev, '命令を選ぶ（1回）');
   play(ev, () => {
@@ -427,13 +434,13 @@ function beginCommander() {
 function skipCommander() {
   if (!G || G.phase !== 'commander' || P.playing) return;
   G.pendingOrder = null;
-  G.detailOpen = false;
+  G.detailView = null;
   beginAllyMain();
 }
 
 function beginAllyMain() {
   if (G.over) return endBattle();
-  G.phase = 'main'; G.pendingAction = null; G.pendingOrder = null; G.detailOpen = false;
+  G.phase = 'main'; G.pendingAction = null; G.pendingOrder = null; G.detailView = null;
   G.queue = G.order.filter((id) => { const m = G.members.find((x) => x.id === id); return m && m.hp > 0; });
   G.actedCount = 0;
   G.extraActive = null;
@@ -467,7 +474,7 @@ function act(id, auto = false) {
   const skill = allSkills(m).find((s) => s.id === id);
   if (!skill) return;
   if (!auto) G.auto = false;
-  G.detailOpen = false;
+  G.detailView = null;
   G.pendingOrder = null;
   const tgt = skillTarget(skill);
   if (!auto && tgt !== 'self') {
@@ -483,7 +490,7 @@ function resolveNow(id, target) {
   const m = currentMember();
   if (!m || m.hp <= 0) return;
   if (G.pendingAction) G.pendingAction = null;
-  G.detailOpen = false;
+  G.detailView = null;
   if (target && G.foes.includes(target)) G.targetId = target.id;
   const ev = [];
   resolveAction(m, id, ev, target);
@@ -501,7 +508,7 @@ function resolveNow(id, target) {
 function beginAllyCleanup() {
   if (G.over) return endBattle();
   G.side = 'ally'; G.phase = 'cleanup';
-  G.extraFor = null; G.extraActive = null; G.pendingAction = null; G.pendingOrder = null; G.detailOpen = false;
+  G.extraFor = null; G.extraActive = null; G.pendingAction = null; G.pendingOrder = null; G.detailView = null;
   const ev = [header('味方 クリーンアップ')];
   for (const m of G.members) if (m.hp > 0) tickStatuses(m, ev, false);
   for (const f of G.foes) {
@@ -790,20 +797,20 @@ function useOrder(id) {
   if (!G || G.side !== 'ally' || G.phase !== 'commander' || P.playing || G.over) return;
   if (id !== 'cheer' && G.cmdUsed[id]) return;
   G.auto = false;
-  G.detailOpen = false;
+  G.detailView = null;
   G.pendingOrder = G.pendingOrder === id ? null : id;
   G.pendingAction = null;
   render();
 }
 
-function openDetail() {
+function openDetail(kind, id) {
   if (!G || P.playing) return;
-  G.detailOpen = true;
+  G.detailView = { kind, id };
   render();
 }
 function closeDetail() {
   if (!G) return;
-  G.detailOpen = false;
+  G.detailView = null;
   render();
 }
 
@@ -832,7 +839,7 @@ function applyOrder(id, target) {
     emit(ev, `指揮官：命令再起！ ${target.name}はもう一度動ける`, null, { kind:'good' });
   }
   G.pendingOrder = null;
-  G.detailOpen = false;
+  G.detailView = null;
   play(ev, beginAllyMain);
 }
 
@@ -921,12 +928,15 @@ function actionButtons(m) {
     const left = s.uses ? (G.uses[m.id][s.id] || 0) : null;
     const noHeal = s.heal && !G.members.some((x) => x.hp > 0 && x.hp < x.maxHp);
     const dis = (left !== null && left <= 0) || sealed === s.id || (s.tension && m.tension < s.tension) || noHeal || !!G.pendingAction || P.playing;
-    return `<button class="actbtn" data-act="skill" data-id="${s.id}" ${dis ? 'disabled' : ''}>
-      <div class="n">${s.icon} ${s.name}${sealed === s.id ? ' 🔒' : ''}</div>
-      <div class="d">${expectedText(m, s)}</div>
-      ${s.base ? `<div class="c">${critText(m, s)}</div>` : ''}
-      <div class="u">${left === null ? '∞' : `残${left}`}${s.tension ? ` ・テン${s.tension}` : ''}</div>
-    </button>`;
+    return `<div class="actwrap">
+      <button class="actbtn" data-act="skill" data-id="${s.id}" ${dis ? 'disabled' : ''}>
+        <div class="n">${s.icon} ${s.name}${sealed === s.id ? ' 🔒' : ''}</div>
+        <div class="d">${expectedText(m, s)}</div>
+        ${s.base ? `<div class="c">${critText(m, s)}</div>` : ''}
+        <div class="u">${left === null ? '∞' : `残${left}`}${s.tension ? ` ・テン${s.tension}` : ''}</div>
+      </button>
+      <button class="info" data-act="detail-skill" data-id="${s.id}" aria-label="詳細">?</button>
+    </div>`;
   }).join('');
 }
 
@@ -934,9 +944,12 @@ function orderButtons() {
   return ORDERS.map((o) => {
     const used = o.id !== 'cheer' && G.cmdUsed[o.id];
     const active = G.pendingOrder === o.id;
-    return `<button class="order ${active ? 'active' : ''}" data-act="order" data-id="${o.id}" ${used || P.playing ? 'disabled' : ''}>
-      ${o.name}<span class="u">${used ? '済' : o.id === 'cheer' ? '無料' : '1回'}</span>
-    </button>`;
+    return `<div class="orderwrap">
+      <button class="order ${active ? 'active' : ''}" data-act="order" data-id="${o.id}" ${used || P.playing ? 'disabled' : ''}>
+        ${o.name}<span class="u">${used ? '済' : o.id === 'cheer' ? '無料' : '1回'}</span>
+      </button>
+      <button class="info small" data-act="detail-order" data-id="${o.id}" aria-label="詳細">?</button>
+    </div>`;
   }).join('');
 }
 
@@ -955,40 +968,39 @@ function orderBadge(id) {
   return '';
 }
 
-function detailListHtml() {
-  if (!G || !G.detailOpen || P.playing) return '';
-  const inCommander = G.side === 'ally' && G.phase === 'commander';
-  let title = '';
-  let rows = '';
-  if (inCommander) {
-    title = '命令の説明';
-    rows = ORDERS.map((o) => `<div class="item">
-      <h4>📜 ${esc(o.name)}</h4>
-      <p>${esc(o.desc)}</p>
-      <div class="meta"><span>対象: ${esc(o.target)}</span><span>${o.id === 'cheer' ? '毎ターン' : '1戦1回'}</span><span>テンション消費なし</span></div>
-    </div>`).join('');
+function detailViewHtml() {
+  if (!G || !G.detailView || P.playing) return '';
+  const { kind, id } = G.detailView;
+  let icon = '';
+  let name = '';
+  let desc = '';
+  let meta = [];
+  if (kind === 'order') {
+    const o = ORDERS.find((x) => x.id === id);
+    if (!o) return '';
+    icon = '📜';
+    name = o.name;
+    desc = o.desc;
+    meta = [`対象: ${o.target}`, id === 'cheer' ? '毎ターン' : '1戦1回', 'テンション消費なし'];
   } else {
     const m = currentMember();
-    if (!m) return '';
-    title = `${m.name} の行動`;
-    rows = allSkills(m).map((s) => {
-      const tgt = skillTarget(s);
-      const meta = [
-        `対象: ${tgt === 'foe' ? '敵1体' : tgt === 'ally' ? '味方1人' : '自分'}`,
-        s.uses ? `残り${G.uses[m.id][s.id] || 0}回` : '使用回数なし',
-      ];
-      if (s.tension) meta.push(`テンション${s.tension}消費`);
-      if (s.base) { meta.push(expectedText(m, s)); meta.push(critText(m, s)); }
-      return `<div class="item">
-        <h4>${s.icon} ${esc(s.name)}</h4>
-        <p>${esc(s.desc)}</p>
-        <div class="meta">${meta.map((x) => `<span>${esc(x)}</span>`).join('')}</div>
-      </div>`;
-    }).join('');
+    const s = m && allSkills(m).find((x) => x.id === id);
+    if (!s) return '';
+    icon = s.icon;
+    name = s.name;
+    desc = s.desc;
+    const tgt = skillTarget(s);
+    meta = [
+      `対象: ${tgt === 'foe' ? '敵1体' : tgt === 'ally' ? '味方1人' : '自分'}`,
+      s.uses ? `残り${G.uses[m.id][s.id] || 0}回` : '使用回数なし',
+    ];
+    if (s.tension) meta.push(`テンション${s.tension}消費`);
+    if (s.base) { meta.push(expectedText(m, s)); meta.push(critText(m, s)); }
   }
   return `<div class="detail" data-act="detail-close"><div class="sheet" data-act="stay">
-    <div class="dhead"><h3>${esc(title)}</h3><button class="chipbtn" data-act="detail-close">✕</button></div>
-    <div class="list">${rows}</div>
+    <div class="dhead"><h3>${icon} ${esc(name)}</h3><button class="chipbtn" data-act="detail-close">✕</button></div>
+    <div class="desc">${esc(desc)}</div>
+    <div class="meta">${meta.map((x) => `<span>${esc(x)}</span>`).join('')}</div>
   </div></div>`;
 }
 
@@ -1060,7 +1072,7 @@ function battleHtml() {
 
   const commander = inCommander
     ? `<div class="commander">
-        <div class="cmd-title">指揮官 <span>命令は1回</span><button class="chipbtn" data-act="detail-open">詳細</button></div>
+        <div class="cmd-title">指揮官 <span>命令は1回</span></div>
         <div class="orders">${orderButtons()}</div>
         <button class="btn ghost skipbtn" data-act="skip-commander" ${P.playing ? 'disabled' : ''}>待機して味方へ</button>
       </div>`
@@ -1077,7 +1089,7 @@ function battleHtml() {
     </div>
     <div class="foes">${foes}</div>
     <div class="party">${party}</div>
-    <div class="actorline">${actorline}<span class="spacer"></span>${inMain && !pendingAct ? `<button class="chipbtn" data-act="detail-open">詳細</button><button class="chipbtn" data-act="auto" ${P.playing ? 'disabled' : ''}>おまかせ</button>` : ''}</div>
+    <div class="actorline">${actorline}<span class="spacer"></span>${inMain && !pendingAct ? `<button class="chipbtn" data-act="auto" ${P.playing ? 'disabled' : ''}>おまかせ</button>` : ''}</div>
     <div class="logwrap">
       <div class="loghead"><span>ログ</span><button class="chipbtn" data-act="log-expand">拡大</button></div>
       <div class="log ${P.playing ? 'clickable' : ''}" ${P.playing ? 'data-act="skip"' : ''}>${log}</div>
@@ -1087,7 +1099,7 @@ function battleHtml() {
       ${(pendingAct || pending) ? `<div class="targetbar"><span>対象を選ぶ（${pendingAct ? ((pendingSkill || {}).name || '') : (pending === 'analyze' ? '精密解析' : (ORDERS.find((o) => o.id === pending) || {}).name)}）</span><button class="btn ghost" data-act="cancel-target">戻る</button></div>` : ''}
       <div class="actions">${inMain && !pendingAct ? actionButtons(actor) : ''}</div>
     </div>
-    ${detailListHtml()}
+    ${detailViewHtml()}
     ${G.logOpen ? logFullHtml() : ''}
     ${G.over && !P.playing ? overlayHtml() : ''}`;
 }
@@ -1248,7 +1260,8 @@ app.addEventListener('click', (e) => {
   if (a === 'log-expand') { if (G) { G.logOpen = true; render(); } return; }
   if (a === 'log-close') { if (G) { G.logOpen = false; render(); } return; }
   if (a === 'stay') return;
-  if (a === 'detail-open') { openDetail(); return; }
+  if (a === 'detail-skill') { openDetail('skill', el.dataset.id); return; }
+  if (a === 'detail-order') { openDetail('order', el.dataset.id); return; }
   if (a === 'detail-close') { closeDetail(); return; }
   if (P.playing) { skipPlay(); return; }
   sfx('click');
@@ -1274,7 +1287,7 @@ app.addEventListener('click', (e) => {
     else if (G.pendingOrder) applyOrder(G.pendingOrder, t);
     return;
   }
-  if (a === 'cancel-target') { G.pendingAction = null; G.pendingOrder = null; G.detailOpen = false; render(); return; }
+  if (a === 'cancel-target') { G.pendingAction = null; G.pendingOrder = null; G.detailView = null; render(); return; }
   if (a === 'auto') { autoStart(); return; }
 });
 
