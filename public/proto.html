@@ -266,8 +266,8 @@ const COMMON = [
 
 const ORDERS = [
   { id:'cheer', name:'意気昂揚', desc:'味方1人のテンションを+1する。毎ターン使える（無料）。', target:'味方1人' },
-  { id:'analyze', name:'精密解析', desc:'敵1体に弱点を付与。対象への次の攻撃1回（多段は全ヒット）を+20%する。1戦1回。', target:'敵1体' },
-  { id:'dodge', name:'絶対回避', desc:'味方1人が次に受ける攻撃を1回無効にする。1戦1回。', target:'味方1人' },
+  { id:'analyze', name:'弱点看破', desc:'敵1体の弱点を看破する。このターン、対象への攻撃1回（多段は全ヒット）のダメージ+20%。0ダメージでは消費しない。1戦1回。', target:'敵1体' },
+  { id:'dodge', name:'絶対回避', desc:'このターン、味方1人が次に受ける攻撃を1回無効にする。1戦1回。', target:'味方1人' },
   { id:'again', name:'命令再起', desc:'味方1人がこのターンもう一度行動できる。1戦1回。', target:'味方1人' },
 ];
 
@@ -511,6 +511,9 @@ function beginAllyCleanup() {
   G.extraFor = null; G.extraActive = null; G.pendingAction = null; G.pendingOrder = null; G.detailView = null;
   const ev = [header('味方 クリーンアップ')];
   for (const m of G.members) if (m.hp > 0) tickStatuses(m, ev, false);
+  let weakExpired = false;
+  for (const f of G.foes) if (f.analyzed) { f.analyzed = false; weakExpired = true; }
+  if (weakExpired) emit(ev, '弱点看破の効果が切れた（このターン中に攻撃しなかった）', null, { kind:'bad' });
   for (const f of G.foes) {
     if (f.block > 0) { f.block = 0; emit(ev, `${f.name}のブロックが解除された`, null, { kind:'block' }); }
   }
@@ -828,13 +831,13 @@ function applyOrder(id, target) {
     if (!target || target.hp <= 0) { render(); return; }
     G.cmdUsed.dodge = true;
     addStatus(target, 'dodge', 1, {});
-    emit(ev, `指揮官：絶対回避！ ${target.name}は次の攻撃を避ける`, null, { kind:'good' });
+    emit(ev, `指揮官：絶対回避！ ${target.name}はこのターンの攻撃を1回避ける`, null, { kind:'good' });
   } else if (id === 'analyze') {
     const t = (target && target.hp > 0) ? target : (G.foes.find((f) => f.id === G.targetId && f.hp > 0) || aliveFoes()[0]);
     if (!t) { render(); return; }
     G.cmdUsed.analyze = true;
     t.analyzed = true;
-    emit(ev, `指揮官：精密解析！ ${t.name}の弱点を突く（次の攻撃+20%）`, null, { kind:'good' });
+    emit(ev, `指揮官：弱点看破！ ${t.name}の弱点を見抜いた（このターン、次の攻撃+20%）`, null, { kind:'good' });
   } else if (id === 'again') {
     if (!target || target.hp <= 0) { render(); return; }
     G.cmdUsed.again = true;
@@ -984,7 +987,8 @@ function detailViewHtml() {
     icon = '📜';
     name = o.name;
     desc = o.desc;
-    meta = [`対象: ${o.target}`, id === 'cheer' ? '毎ターン' : '1戦1回', 'テンション消費なし'];
+    const extra = (id === 'analyze' || id === 'dodge') ? ['このターン'] : [];
+    meta = [`対象: ${o.target}`, id === 'cheer' ? '毎ターン' : '1戦1回', ...extra, 'テンション消費なし'];
   } else {
     const m = currentMember();
     const s = m && allSkills(m).find((x) => x.id === id);
@@ -1099,7 +1103,7 @@ function battleHtml() {
     </div>
     <div class="dock">
       ${commander}
-      ${(pendingAct || pending) ? `<div class="targetbar"><span>対象を選ぶ（${pendingAct ? ((pendingSkill || {}).name || '') : (pending === 'analyze' ? '精密解析' : (ORDERS.find((o) => o.id === pending) || {}).name)}）</span><button class="btn ghost" data-act="cancel-target">戻る</button></div>` : ''}
+      ${(pendingAct || pending) ? `<div class="targetbar"><span>対象を選ぶ（${pendingAct ? ((pendingSkill || {}).name || '') : (pending === 'analyze' ? '弱点看破' : (ORDERS.find((o) => o.id === pending) || {}).name)}）</span><button class="btn ghost" data-act="cancel-target">戻る</button></div>` : ''}
       <div class="actions">${inMain && !pendingAct ? actionButtons(actor) : ''}</div>
     </div>
     ${detailViewHtml()}
