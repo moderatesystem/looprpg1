@@ -95,6 +95,7 @@ html, body {
 .chips .st.atkUp { color:var(--orange); border-color:#ff9f6b55; }
 .chips .st.regen { color:var(--ok); border-color:#7fffaf55; }
 .chips .st.dodge { color:var(--cyan); border-color:#6fe3ff55; }
+.chips .st.noBlock { color:var(--gold); border-color:#ffd54f55; }
 
 /* 行動 */
 .actorline { font-size:12px; color:var(--dim); }
@@ -106,7 +107,7 @@ html, body {
 .info:active { transform:scale(.95); }
 .orderwrap { position:relative; }
 .orderwrap .order { width:100%; height:100%; }
-.orderwrap .info { width:18px; height:18px; font-size:10px; top:1px; right:1px; }
+.orderwrap .info { width:18px; height:18px; font-size:10px; top:auto; bottom:0; right:0; }
 .actbtn {
   font-family:inherit; color:var(--text); background:#1a2444; border:1px solid var(--line);
   border-radius:9px; padding:6px 4px; text-align:center; cursor:pointer;
@@ -116,7 +117,7 @@ html, body {
 .actbtn .n { font-size:11px; }
 .actbtn .d { font-size:9px; color:var(--dim); margin-top:1px; }
 .actbtn .u { font-size:9px; color:var(--gold); margin-top:1px; }
-.orders { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; }
+.orders { display:grid; grid-template-columns:repeat(auto-fit, minmax(56px, 1fr)); gap:4px; }
 .commander { border:1px solid #3a6fd855; background:#122647; border-radius:10px; padding:8px; display:flex; flex-direction:column; gap:6px; }
 .cmd-title { font-size:11px; color:var(--gold); display:flex; justify-content:space-between; align-items:center; }
 .cmd-title span { color:var(--dim); font-size:9px; }
@@ -131,12 +132,12 @@ html, body {
 .actbtn .c { font-size:8px; color:var(--orange); margin-top:1px; }
 
 .order {
-  font-family:inherit; font-size:9px; padding:6px 2px; border-radius:8px; cursor:pointer;
+  font-family:inherit; font-size:9px; padding:6px 18px 6px 3px; border-radius:8px; cursor:pointer;
   color:var(--text); background:#0e1730; border:1px solid var(--line); text-align:center;
 }
 .order:disabled { opacity:.28; cursor:not-allowed; }
 .order.active { border-color:var(--gold); color:var(--gold); }
-.order .u { display:block; font-size:8px; color:var(--dim); }
+.order .u { display:block; font-size:8px; color:var(--dim); text-align:left; }
 
 /* ログ */
 .logwrap { display:flex; flex-direction:column; gap:4px; flex:1 1 auto; min-height:120px; }
@@ -224,7 +225,7 @@ html, body {
   .pc .pips i { width:5px; height:5px; }
   .actbtn { padding:4px 3px; }
   .actbtn .d { font-size:8px; }
-  .order { padding:4px 2px; }
+  .order { padding:4px 18px 4px 3px; }
   .dock { min-height:136px; }
   .orderbar { display:none; }
 }
@@ -267,6 +268,7 @@ const COMMON = [
 const ORDERS = [
   { id:'cheer', name:'意気昂揚', desc:'味方1人のテンションを+1する。毎ターン使える（無料）。', target:'味方1人' },
   { id:'analyze', name:'弱点看破', desc:'敵1体の弱点を看破する。このターン、対象が受ける攻撃ダメージ+20%。1戦1回。', target:'敵1体' },
+  { id:'shieldBreak', name:'盾崩し', desc:'敵1体の盾を崩す。対象のブロックを0にし、このターン防御でブロックを得られない。1戦1回。', target:'敵1体' },
   { id:'dodge', name:'絶対回避', desc:'このターン、味方1人が次に受ける攻撃を1回無効にする。1戦1回。', target:'味方1人' },
   { id:'again', name:'命令再起', desc:'味方1人がこのターンもう一度行動できる。1戦1回。', target:'味方1人' },
 ];
@@ -368,13 +370,13 @@ function createGame(key) {
     queue: MEMBERS.map((m) => m.id),
     actedCount: 0,
     members, foes, uses, targetId:foes[0].id,
-    taunt:0, pendingOrder:null, pendingAction:null, detailView:null, cmdUsed:{ analyze:false, dodge:false, again:false },
+    taunt:0, pendingOrder:null, pendingAction:null, detailView:null, cmdUsed:{ analyze:false, shieldBreak:false, dodge:false, again:false },
     extraFor:null, extraActive:null, auto:false, over:null, logOpen:false,
   };
 }
 
 /* ================= 状態異常 ================= */
-const STATUS_NAME = { poison:'毒', paralysis:'麻痺', seal:'封印', atkUp:'攻撃↑', regen:'再生', dodge:'回避' };
+const STATUS_NAME = { poison:'毒', paralysis:'麻痺', seal:'封印', atkUp:'攻撃↑', regen:'再生', dodge:'回避', noBlock:'盾崩し' };
 function has(t, id) { const s = t.statuses[id]; return !!(s && s.turns > 0); }
 function addStatus(t, id, turns, extra = {}) { t.statuses[id] = { turns, ...extra }; }
 function cleanDebuffs(t) { delete t.statuses.poison; delete t.statuses.paralysis; delete t.statuses.seal; }
@@ -696,6 +698,7 @@ function memberAttack(m, skill, ev, target) {
 function resolveEnemyIntent(f, ev) {
   const i = f.intent;
   if (i.type === 'defend') {
+    if (has(f, 'noBlock')) { emit(ev, `${f.name}は盾を崩されていて守れない`, null, { kind:'bad' }); return; }
     f.block += i.block || 8;
     emit(ev, `${f.name}は身を守っている（ブロック+${i.block || 8}）`, null, { kind:'block' });
     return;
@@ -834,6 +837,13 @@ function applyOrder(id, target) {
     G.cmdUsed.analyze = true;
     t.analyzed = true;
     emit(ev, `指揮官：弱点看破！ ${t.name}の弱点を見抜いた（このターン、攻撃+20%）`, null, { kind:'good' });
+  } else if (id === 'shieldBreak') {
+    const t = (target && target.hp > 0) ? target : (G.foes.find((f) => f.id === G.targetId && f.hp > 0) || aliveFoes()[0]);
+    if (!t) { render(); return; }
+    G.cmdUsed.shieldBreak = true;
+    t.block = 0;
+    addStatus(t, 'noBlock', 1, {});
+    emit(ev, `指揮官：盾崩し！ ${t.name}の盾を崩した（このターン、ブロックを得られない）`, null, { kind:'good' });
   } else if (id === 'again') {
     if (!target || target.hp <= 0) { render(); return; }
     G.cmdUsed.again = true;
@@ -983,7 +993,7 @@ function detailViewHtml() {
     icon = '📜';
     name = o.name;
     desc = o.desc;
-    const extra = (id === 'analyze' || id === 'dodge') ? ['このターン'] : [];
+    const extra = (id === 'analyze' || id === 'shieldBreak' || id === 'dodge') ? ['このターン'] : [];
     meta = [`対象: ${o.target}`, id === 'cheer' ? '毎ターン' : '1戦1回', ...extra, 'テンション消費なし'];
   } else {
     const m = currentMember();
@@ -1016,15 +1026,15 @@ function battleHtml() {
   const pendingAct = G.pendingAction;
   const pendingSkill = pendingAct && actor ? allSkills(actor).find((s) => s.id === pendingAct) : null;
   const pendingSide = pendingSkill ? skillTarget(pendingSkill) : null;
-  const foePick = pendingSide === 'foe' || pending === 'analyze';
-  const allyPick = pendingSide === 'ally' || !!(pending && pending !== 'analyze');
+  const foePick = pendingSide === 'foe' || pending === 'analyze' || pending === 'shieldBreak';
+  const allyPick = pendingSide === 'ally' || !!(pending && pending !== 'analyze' && pending !== 'shieldBreak');
 
   const foes = G.foes.map((f) => {
     const hp = fhp(f);
     const pickable = foePick && hp > 0;
     const badge = pickable && pendingSide === 'foe' && pendingSkill
       ? `予想 ${forecastTotal(actor, pendingSkill, f)}`
-      : pickable && pending === 'analyze' ? '解析' : '';
+      : pickable && pending === 'analyze' ? '解析' : pickable && pending === 'shieldBreak' ? '盾崩し' : '';
     return `<div class="foe ${pickable ? 'pick' : ''} ${G.targetId === f.id && !pickable ? 'target' : ''} ${hp <= 0 ? 'dead' : ''} ${P.fx && P.fx.side === 'foe' && P.fx.id === f.id && (P.fx.kind === 'dmg' || P.fx.kind === 'poison') ? 'shake' : ''}"
                  ${pickable ? `data-act="pick-foe" data-id="${f.id}"` : ''}>
       <img src="${f.img}" alt="">
@@ -1064,7 +1074,7 @@ function battleHtml() {
 
   const actorline = inCommander
     ? (P.playing ? '演出中…'
-      : pending ? `対象の${pending === 'analyze' ? '敵' : '味方'}をタップ（${(ORDERS.find((o) => o.id === pending) || {}).name}）`
+      : pending ? `対象の${pending === 'analyze' || pending === 'shieldBreak' ? '敵' : '味方'}をタップ（${(ORDERS.find((o) => o.id === pending) || {}).name}）`
       : '指揮官の行動を選ぶ')
     : inMain
       ? (P.playing ? '演出中…'
@@ -1080,6 +1090,7 @@ function battleHtml() {
         <button class="btn ghost skipbtn" data-act="skip-commander" ${P.playing ? 'disabled' : ''}>待機して味方へ</button>
       </div>`
     : '';
+  const pendingOrderName = pending === 'analyze' ? '弱点看破' : pending === 'shieldBreak' ? '盾崩し' : (ORDERS.find((o) => o.id === pending) || {}).name;
 
   return `<div class="topbar">
       <span class="phase ${sideCls}">${phase}</span>
@@ -1099,7 +1110,7 @@ function battleHtml() {
     </div>
     <div class="dock">
       ${commander}
-      ${(pendingAct || pending) ? `<div class="targetbar"><span>対象を選ぶ（${pendingAct ? ((pendingSkill || {}).name || '') : (pending === 'analyze' ? '弱点看破' : (ORDERS.find((o) => o.id === pending) || {}).name)}）</span><button class="btn ghost" data-act="cancel-target">戻る</button></div>` : ''}
+      ${(pendingAct || pending) ? `<div class="targetbar"><span>対象を選ぶ（${pendingAct ? ((pendingSkill || {}).name || '') : pendingOrderName}）</span><button class="btn ghost" data-act="cancel-target">戻る</button></div>` : ''}
       <div class="actions">${inMain && !pendingAct ? actionButtons(actor) : ''}</div>
     </div>
     ${detailViewHtml()}
@@ -1286,7 +1297,7 @@ app.addEventListener('click', (e) => {
     const f = G.foes.find((x) => x.id === el.dataset.id);
     if (!f || f.hp <= 0) return;
     if (G.pendingAction) { G.targetId = f.id; resolveNow(G.pendingAction, f); }
-    else if (G.pendingOrder === 'analyze') { G.targetId = f.id; applyOrder('analyze', f); }
+    else if (G.pendingOrder === 'analyze' || G.pendingOrder === 'shieldBreak') { G.targetId = f.id; applyOrder(G.pendingOrder, f); }
     return;
   }
   if (a === 'pick-ally') {
