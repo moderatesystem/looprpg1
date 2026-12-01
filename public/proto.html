@@ -266,7 +266,7 @@ const COMMON = [
 
 const ORDERS = [
   { id:'cheer', name:'意気昂揚', desc:'味方1人のテンションを+1する。毎ターン使える（無料）。', target:'味方1人' },
-  { id:'analyze', name:'弱点看破', desc:'敵1体の弱点を看破する。このターン、対象への攻撃1回（多段は全ヒット）のダメージ+20%。0ダメージでは消費しない。1戦1回。', target:'敵1体' },
+  { id:'analyze', name:'弱点看破', desc:'敵1体の弱点を看破する。このターン、対象が受ける攻撃ダメージ+20%。1戦1回。', target:'敵1体' },
   { id:'dodge', name:'絶対回避', desc:'このターン、味方1人が次に受ける攻撃を1回無効にする。1戦1回。', target:'味方1人' },
   { id:'again', name:'命令再起', desc:'味方1人がこのターンもう一度行動できる。1戦1回。', target:'味方1人' },
 ];
@@ -670,8 +670,6 @@ function resolveAction(m, id, ev, target) {
 function memberAttack(m, skill, ev, target) {
   const hits = skill.hits || 1;
   let foe = target || null;
-  const analysisTarget = foe && foe.analyzed ? foe : null;
-  let dealt = false;
   for (let i = 0; i < hits; i += 1) {
     if (!foe || foe.hp <= 0) {
       foe = G.foes.find((f) => f.id === G.targetId && f.hp > 0) || G.foes.find((f) => f.hp > 0);
@@ -686,7 +684,6 @@ function memberAttack(m, skill, ev, target) {
     }
     if (raw <= 0) { emit(ev, `${foe.name}は攻撃を防いだ`, null, { kind:'block' }); continue; }
     foe.hp = Math.max(0, foe.hp - raw);
-    dealt = true;
     emit(ev, `${m.name}の${skill.name}！ ${foe.name}に ${raw} ダメージ${crit ? '（会心）' : ''}`,
       { side:'foe', id:foe.id, dmg:raw, kind:'dmg', crit });
     if (foe.hp <= 0) {
@@ -694,7 +691,6 @@ function memberAttack(m, skill, ev, target) {
       if (G.targetId === foe.id) G.targetId = (G.foes.find((f) => f.hp > 0) || {}).id;
     }
   }
-  if (analysisTarget && (dealt || analysisTarget.hp <= 0)) analysisTarget.analyzed = false;
 }
 
 function resolveEnemyIntent(f, ev) {
@@ -837,7 +833,7 @@ function applyOrder(id, target) {
     if (!t) { render(); return; }
     G.cmdUsed.analyze = true;
     t.analyzed = true;
-    emit(ev, `指揮官：弱点看破！ ${t.name}の弱点を見抜いた（このターン、次の攻撃+20%）`, null, { kind:'good' });
+    emit(ev, `指揮官：弱点看破！ ${t.name}の弱点を見抜いた（このターン、攻撃+20%）`, null, { kind:'good' });
   } else if (id === 'again') {
     if (!target || target.hp <= 0) { render(); return; }
     G.cmdUsed.again = true;
@@ -1037,7 +1033,7 @@ function battleHtml() {
       ${badge ? `<div class="forecast">${badge}</div>` : ''}
       <div class="bar"><i style="width:${pct(hp, f.maxHp)}%"></i></div>
       <div class="nums"><span>HP ${hp}</span><span>${fblock(f) > 0 ? `🛡${fblock(f)}` : ''}</span></div>
-      <div class="chips">${statusChips(fstatuses(f))}${fanalyzed(f) ? '<span class="st atkUp">弱点1回</span>' : ''}</div>
+      <div class="chips">${statusChips(fstatuses(f))}${fanalyzed(f) ? '<span class="st atkUp">弱点1T</span>' : ''}</div>
       ${floatFor('foe', f.id)}
     </div>`;
   }).join('');
