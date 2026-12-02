@@ -61,6 +61,7 @@ html, body {
   font-size:11px; color:var(--gold); text-align:center; margin-top:2px;
   border:1px solid #ffd54f44; background:#ffd54f10; border-radius:5px; padding:1px 3px;
 }
+.foe .intent .tg { color:#fff; }
 .foe .bar, .pc .bar { height:5px; background:#0a1124; border-radius:999px; overflow:hidden; }
 .foe .bar { margin-top:3px; }
 .foe .bar > i, .pc .bar > i { display:block; height:100%; background:var(--hp); }
@@ -280,6 +281,7 @@ const ORDERS = [
 ];
 
 const ORDER_POOL = ['analyze', 'shieldBreak', 'dodge', 'again', 'fullHeal'];
+const INTENT_TARGETS = ['attack', 'big', 'poison', 'seal', 'paralyze'];
 
 const SCENARIOS = {
   early: {
@@ -365,8 +367,10 @@ function createGame(key) {
   }));
   const foes = sc.foes.map((f) => ({
     ...f, maxHp:f.hp, block:0, statuses:{}, analyzed:false,
-    patternIdx:1, intent:f.pattern[0],
+    patternIdx:1, intent:f.pattern[0], intentTarget:null,
   }));
+  const aliveAtStart = members.filter((m) => m.hp > 0);
+  for (const f of foes) f.intentTarget = aliveAtStart.length ? aliveAtStart[rnd(0, aliveAtStart.length - 1)].id : null;
   const uses = {};
   for (const m of MEMBERS) {
     uses[m.id] = {};
@@ -565,6 +569,10 @@ function beginEnemyCleanup() {
     if (f.hp <= 0) continue;
     f.intent = f.pattern[f.patternIdx % f.pattern.length];
     f.patternIdx += 1;
+    if (INTENT_TARGETS.includes(f.intent.type)) {
+      const t = pickAlly();
+      f.intentTarget = t ? t.id : null;
+    }
   }
   for (const m of G.members) m.hitThisRound = false;
   G.round += 1;
@@ -707,6 +715,7 @@ function memberAttack(m, skill, ev, target) {
 
 function resolveEnemyIntent(f, ev) {
   const i = f.intent;
+  const planned = intentTarget(f);
   if (i.type === 'defend') {
     if (has(f, 'noBlock')) { emit(ev, `${f.name}は盾を崩されていて守れない`, null, { kind:'bad' }); return; }
     f.block += i.block || 8;
@@ -714,13 +723,13 @@ function resolveEnemyIntent(f, ev) {
     return;
   }
   if (i.type === 'poison') {
-    const t = pickAlly(); if (!t) return;
+    const t = planned || pickAlly(); if (!t) return;
     addStatus(t, 'poison', 3, { value:i.value || 4 });
     emit(ev, `${f.name}の毒！ ${t.name}に毒（${i.value || 4}×3）`, null, { kind:'bad' });
     return;
   }
   if (i.type === 'seal') {
-    const t = pickAlly(); if (!t) return;
+    const t = planned || pickAlly(); if (!t) return;
     const sid = pickSealable(t);
     if (!sid) { emit(ev, `${f.name}の封印！ しかし封じる技がない`, null, { kind:'bad' }); return; }
     addStatus(t, 'seal', 2, { skillId:sid });
@@ -728,13 +737,13 @@ function resolveEnemyIntent(f, ev) {
     return;
   }
   if (i.type === 'paralyze') {
-    const t = pickAlly(); if (!t) return;
+    const t = planned || pickAlly(); if (!t) return;
     addStatus(t, 'paralysis', 1, {});
     emit(ev, `${f.name}の麻痺！ ${t.name}は次の行動ができない`, null, { kind:'bad' });
     return;
   }
   const taunted = G.taunt > 0 ? G.members.find((x) => x.id === 'gald' && x.hp > 0) : null;
-  const t = taunted || pickAlly();
+  const t = taunted || planned || pickAlly();
   if (!t) return;
   const dmg = Math.max(1, i.value - t.def);
   damageMember(t, dmg, ev, f);
@@ -945,8 +954,26 @@ function phaseLabel() {
   const p = G.phase === 'setup' ? 'セットアップ' : G.phase === 'main' ? 'メイン' : G.phase === 'commander' ? '指揮官' : 'クリーンアップ';
   return `${side} ${p}`;
 }
-function intentText(f) {
+function intentNeedsTarget(i) { return !!i && INTENT_TARGETS.includes(i.type); }
+function intentTarget(f) {
+  return G.members.find((m) => m.id === f.intentTarget && m.hp > 0) || null;
+}
+function intentTargetName(f) {
   const i = f.intent;
+  if (!intentNeedsTarget(i)) return '';
+  if (G.taunt > 0 && (i.type === 'attack' || i.type === 'big')) {
+    const gald = G.members.find((m) => m.id === 'gald' && m.hp > 0);
+    if (gald) return gald.name;
+  }
+  const t = intentTarget(f);
+  return t ? t.name : '';
+}
+function intentText(f) {
+  const base = intentBase(f.intent);
+  const nm = intentTargetName(f);
+  return nm ? `${base} → ${nm}` : base;
+}
+function intentBase(i) {
   if (!i) return '—';
   if (i.type === 'attack') return `攻撃 ${i.value}`;
   if (i.type === 'big') return `大技 ${i.value}`;
@@ -955,6 +982,11 @@ function intentText(f) {
   if (i.type === 'paralyze') return '麻痺';
   if (i.type === 'defend') return `防御 ${i.block || 8}`;
   return '—';
+}
+function intentHtml(f) {
+  const base = esc(intentBase(f.intent));
+  const nm = intentTargetName(f);
+  return nm ? `${base} <span class="tg">→${esc(nm)}</span>` : base;
 }
 function intentLine() {
   const list = G.foes.filter((f) => f.hp > 0).map((f) => `${f.name}: ${intentText(f)}`);
@@ -1039,7 +1071,7 @@ function detailViewHtml() {
       s.uses ? `残り${G.uses[m.id][s.id] || 0}回` : '使用回数なし',
     ];
     if (s.tension) meta.push(`テンション${s.tension}消費`);
-    if (s.base) { meta.push(expectedText(m, s)); meta.push(critText(m, s)); }
+    if (s.base) { meta.push(expectedText(m, s)); meta.push('会心率 15%（×1.8）'); meta.push(critText(m, s)); }
   }
   return `<div class="detail" data-act="detail-close"><div class="sheet" data-act="stay">
     <div class="dhead"><h3>${icon} ${esc(name)}</h3><button class="chipbtn" data-act="detail-close">✕</button></div>
@@ -1070,7 +1102,7 @@ function battleHtml() {
                  ${pickable ? `data-act="pick-foe" data-id="${f.id}"` : ''}>
       <img src="${f.img}" alt="">
       <div class="name">${esc(f.name)}</div>
-      <div class="intent">${hp > 0 ? intentText(f) : '—'}</div>
+      <div class="intent">${hp > 0 ? intentHtml(f) : '—'}</div>
       ${badge ? `<div class="forecast">${badge}</div>` : ''}
       <div class="bar"><i style="width:${pct(hp, f.maxHp)}%"></i></div>
       <div class="nums"><span>HP ${hp}</span><span>${fblock(f) > 0 ? `🛡${fblock(f)}` : ''}</span></div>
