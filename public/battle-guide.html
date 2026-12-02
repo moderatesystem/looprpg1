@@ -166,11 +166,12 @@ hr { border:0; border-top:1px solid var(--line); margin:26px 0; }
   <thead><tr><th style="width:32%">きっかけ</th><th style="width:18%">増減</th><th>条件</th></tr></thead>
   <tbody>
     <tr><td><b>ためる</b>（全員の共通行動）</td><td><span class="tag up">+2</span></td><td>同時にブロック4も得る。1ターン1行動を使う</td></tr>
-    <tr><td><b>敵の攻撃を受ける</b></td><td><span class="tag up">+1</span></td><td>HPダメージが1以上出たとき。1ラウンドに1回だけ</td></tr>
+    <tr><td><b>祝福・清め</b>（セラの技）</td><td><span class="tag up">+1</span></td><td><b>対象の味方</b>が得る。テンションを使わないバフの副作用</td></tr>
     <tr><td><b>意気昂揚</b>（指揮官命令）</td><td><span class="tag up">+1</span></td><td>毎ターン使える。味方1人を指定</td></tr>
     <tr><td><b>必殺・城壁・祈り</b>（3人の技）</td><td><span class="tag down">−3</span></td><td>テンション3以上でないと選べない</td></tr>
   </tbody>
 </table>
+<p class="note" style="margin-top:-2px;">攻撃を受けた側のテンションは<b>動かない</b>（被弾では増えない）。</p>
 
 <div class="grid3">
   <div class="card mini">
@@ -216,19 +217,19 @@ hr { border:0; border-top:1px solid var(--line); margin:26px 0; }
 <div class="card">
   <ol style="margin:0;">
     <li><b>R1 味方メイン:</b> ユウが「ためる」→ テンション <b>0 → 2</b>（ブロック4も得る）</li>
-    <li><b>R1 敵メイン:</b> ユウが攻撃を受けてHPダメージ → <b>2 → 3</b></li>
-    <li><b>R2 指揮官:</b> 意気昂揚をユウに → <b>3 → 4</b></li>
-    <li><b>R2 味方メイン:</b> ユウが「必殺」→ 3消費して <b>4 → 1</b>。9×2ダメージ</li>
+    <li><b>R2 指揮官:</b> 意気昂揚をユウに → <b>2 → 3</b></li>
+    <li><b>R2 味方メイン:</b> ユウが「必殺」→ 3消費して <b>3 → 0</b>。9×2ダメージ</li>
   </ol>
   <p class="note" style="margin:10px 0 0;">ポイント: 1ターン目に攻撃を捨てた分が、2ターン目の必殺になる。防御・ためるが「投資」になる設計。</p>
+  <p class="note" style="margin:6px 0 0;">セラの「祝福」「清め」も、<b>対象の味方に+1</b>。セラを先頭に出せば、同じターンにユウへ渡して必殺につなげられる。</p>
 </div>
 
 <div class="card cyan">
   <h4 style="margin:0 0 6px;color:var(--cyan);font-size:14px;">よくある勘違い</h4>
   <ul class="mini" style="margin:0;">
     <li>テンションが高いと<b>ダメージが増えるわけではない</b>。増えるのは「必殺を選べるか」だけ。</li>
-    <li>被弾の+1は<b>HPダメージが出たときだけ</b>。ブロックで受けきると増えない。</li>
-    <li>被弾の+1は<b>1ラウンド1回</b>。多段で2発受けても+1。</li>
+    <li><b>被弾では増えない</b>。増えるのは ためる／意気昂揚／祝福・清め の3つ。</li>
+    <li>祝福・清めの+1は<b>対象の味方</b>（セラ自身ではない）。</li>
     <li>テンションは<b>戦闘ごとに0</b>。遠征をまたいで持ち越さない。</li>
     <li>「ためる」は<b>上限6で切り捨て</b>。満タン近くで使うと損。</li>
   </ul>

@@ -371,7 +371,7 @@ function createGame(key) {
   const members = MEMBERS.map((m) => ({
     ...m, maxHp:m.hp, hp:m.hp, block:0,
     tension: sc.tension[m.id] || 0,
-    statuses:{}, acted:false, hitThisRound:false,
+    statuses:{}, acted:false,
   }));
   const foes = sc.foes.map((f) => ({
     ...f, maxHp:f.hp, block:0, statuses:{}, analyzed:false,
@@ -404,6 +404,11 @@ function createGame(key) {
 const STATUS_NAME = { poison:'毒', paralysis:'麻痺', seal:'封印', atkUp:'攻撃↑', regen:'再生', dodge:'回避', noBlock:'盾崩し' };
 function has(t, id) { const s = t.statuses[id]; return !!(s && s.turns > 0); }
 function addStatus(t, id, turns, extra = {}) { t.statuses[id] = { turns, ...extra }; }
+function gainTension(t, n) {
+  const before = t.tension;
+  t.tension = Math.min(6, before + n);
+  return t.tension - before;
+}
 function cleanDebuffs(t) { delete t.statuses.poison; delete t.statuses.paralysis; delete t.statuses.seal; }
 function tickStatuses(t, ev, isFoe) {
   const s = t.statuses;
@@ -591,7 +596,6 @@ function beginEnemyCleanup() {
       f.intentTarget = t ? t.id : null;
     }
   }
-  for (const m of G.members) m.hitThisRound = false;
   G.round += 1;
   if (hadBlock) emit(ev, '味方のブロックが解除された', null, { kind:'block' });
   checkEnd();
@@ -663,9 +667,9 @@ function resolveAction(m, id, ev, target) {
   if (skill.tension && m.tension < skill.tension) { emit(ev, `テンションが足りない`); return; }
 
   if (skill.charge) {
-    m.tension = Math.min(6, m.tension + 2);
+    const g = gainTension(m, 2);
     m.block += skill.block || 0;
-    emit(ev, `${m.name}は力をためた（テンション+2）`, null, { kind:'good' });
+    emit(ev, `${m.name}は力をためた（テンション+${g}${g < 2 ? '・上限' : ''}）`, null, { kind:'good' });
   } else if (skill.taunt) {
     G.taunt = 1;
     m.block += skill.block || 0;
@@ -695,12 +699,14 @@ function resolveAction(m, id, ev, target) {
     const t = (target && target.hp > 0) ? target : G.members.filter((x) => x.hp > 0).sort((a, b) => b.atk - a.atk)[0];
     if (!t) return;
     addStatus(t, 'atkUp', 3, { mult:1.25 });
-    emit(ev, `${m.name}の祝福！ ${t.name}の与ダメ+25%（3T）`, null, { kind:'good' });
+    const g = gainTension(t, 1);
+    emit(ev, `${m.name}の祝福！ ${t.name}の与ダメ+25%（3T）${g ? `・テンション+${g}` : ''}`, null, { kind:'good' });
   } else if (skill.cleanse) {
     const t = (target && target.hp > 0) ? target : mostAfflicted();
     cleanDebuffs(t);
     addStatus(t, 'regen', 3, { value:6 });
-    emit(ev, `${m.name}の清め！ ${t.name}の状態を解除し、再生を付与`, null, { kind:'good' });
+    const g = gainTension(t, 1);
+    emit(ev, `${m.name}の清め！ ${t.name}の状態を解除し、再生を付与${g ? `・テンション+${g}` : ''}`, null, { kind:'good' });
   } else if (skill.base) {
     if (skill.block) m.block += skill.block;
     memberAttack(m, skill, ev, target);
@@ -788,7 +794,6 @@ function damageMember(t, dmg, ev, source) {
   }
   if (remaining > 0) {
     t.hp = Math.max(0, t.hp - remaining);
-    if (!t.hitThisRound) { t.hitThisRound = true; t.tension = Math.min(6, t.tension + 1); }
     emit(ev, `${source.name}の攻撃！ ${t.name}に ${remaining} ダメージ`,
       { side:'member', id:t.id, dmg:remaining, kind:'dmg' });
     if (t.hp <= 0) emit(ev, `${t.name}は倒れた…`, null, { kind:'bad' });
@@ -878,8 +883,8 @@ function applyOrder(id, target) {
   const ev = [];
   if (id === 'cheer') {
     if (!target || target.hp <= 0) { render(); return; }
-    target.tension = Math.min(6, target.tension + 1);
-    emit(ev, `指揮官：意気昂揚！ ${target.name}のテンション+1`, null, { kind:'good' });
+    const g = gainTension(target, 1);
+    emit(ev, `指揮官：意気昂揚！ ${target.name}のテンション+${g}${g ? '' : '（上限）'}`, null, { kind:'good' });
   } else if (id === 'dodge') {
     if (!target || target.hp <= 0) { render(); return; }
     G.cmdUsed.dodge = true;
