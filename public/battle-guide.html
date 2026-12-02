@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b1020">
+<title>バトルシステム解説（テンション中心）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg:#0b1020; --panel:#161f3a; --panel2:#1d2848; --line:#2e3c66;
+  --text:#e8eefc; --dim:#9fb0d6; --gold:#ffd54f; --hp:#57d17a;
+  --red:#ff5c7a; --cyan:#6fe3ff; --ok:#7fffaf; --violet:#b58bff; --orange:#ff9f6b;
+}
+* { box-sizing:border-box; }
+html { scroll-behavior:smooth; }
+body {
+  margin:0;
+  background:radial-gradient(1000px 560px at 50% -12%, #1a2547 0%, var(--bg) 62%);
+  color:var(--text);
+  font-family:'DotGothic16', system-ui, -apple-system, "Segoe UI", "Hiragino Kaku Gothic ProN", sans-serif;
+  font-size:15px; line-height:1.75;
+}
+.wrap { max-width:980px; margin:0 auto; padding:28px 18px 80px; }
+header { margin-bottom:18px; }
+h1 { font-size:26px; margin:0 0 6px; letter-spacing:.5px; }
+.lead { color:var(--dim); font-size:13px; margin:0; }
+.meta { color:#6f80a8; font-size:11px; margin-top:8px; }
+h2 {
+  font-size:19px; margin:38px 0 12px; padding-bottom:6px;
+  border-bottom:1px solid var(--line); color:var(--gold);
+}
+h2 .num { color:#6f80a8; font-size:13px; margin-right:8px; }
+h3 { font-size:15px; margin:20px 0 8px; color:var(--cyan); }
+p { margin:8px 0; }
+ul, ol { margin:8px 0; padding-left:22px; }
+li { margin:4px 0; }
+code {
+  font-family:ui-monospace, Consolas, monospace; font-size:13px;
+  background:#0a1124; border:1px solid var(--line); border-radius:5px; padding:1px 5px;
+}
+.toc { display:flex; flex-wrap:wrap; gap:6px; margin-top:14px; }
+.toc a {
+  font-size:12px; color:var(--dim); text-decoration:none;
+  border:1px solid var(--line); background:#0e1730; border-radius:999px; padding:4px 10px;
+}
+.toc a:hover { color:var(--gold); border-color:var(--gold); }
+.card {
+  background:linear-gradient(180deg, var(--panel2), var(--panel));
+  border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin:12px 0;
+}
+.card.gold { border-color:#ffd54f66; box-shadow:0 0 0 1px #ffd54f22 inset; }
+.card.cyan { border-color:#6fe3ff55; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px; }
+.grid3 { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; }
+.mini { margin:0; }
+.mini h4 { margin:0 0 6px; font-size:13px; }
+.mini p, .mini li { font-size:12.5px; color:var(--dim); }
+table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+th, td { border:1px solid var(--line); padding:6px 9px; text-align:left; vertical-align:top; }
+th { background:#0e1730; color:var(--dim); font-weight:normal; font-size:12px; }
+td b { color:var(--text); }
+.tag {
+  display:inline-block; font-size:11px; padding:1px 7px; border-radius:999px;
+  border:1px solid var(--line); color:var(--dim); background:#0e1730;
+}
+.tag.gold { color:var(--gold); border-color:#ffd54f66; }
+.tag.up { color:var(--ok); border-color:#7fffaf66; }
+.tag.down { color:var(--red); border-color:#ff5c7a66; }
+.note { color:var(--dim); font-size:12.5px; }
+.small { font-size:12px; color:var(--dim); }
+
+/* フロー図 */
+.flow { display:flex; flex-wrap:wrap; align-items:stretch; gap:8px; margin:12px 0; }
+.step {
+  flex:1 1 130px; min-width:130px; background:#0e1730; border:1px solid var(--line);
+  border-radius:10px; padding:10px 12px;
+}
+.step .k { font-size:10px; color:#6f80a8; letter-spacing:.5px; }
+.step .t { font-size:14px; color:var(--text); margin-top:2px; }
+.step .d { font-size:11px; color:var(--dim); margin-top:4px; line-height:1.5; }
+.step.hot { border-color:#ffd54f66; background:#1a1c2e; }
+.step.hot .t { color:var(--gold); }
+.arrow { align-self:center; color:#3f5280; font-size:16px; }
+
+/* テンションのピップ */
+.pips { display:inline-flex; gap:4px; vertical-align:middle; }
+.pips i {
+  width:12px; height:12px; border-radius:50%;
+  background:#0a1124; border:1px solid var(--line); display:inline-block;
+}
+.pips i.on { background:var(--gold); border-color:var(--gold); box-shadow:0 0 6px #ffd54f55; }
+.big-num { font-size:22px; color:var(--gold); }
+.kbd { font-size:11px; color:var(--dim); }
+hr { border:0; border-top:1px solid var(--line); margin:26px 0; }
+.footer { color:#6f80a8; font-size:11.5px; margin-top:34px; }
+@media (max-width:560px) {
+  .wrap { padding:20px 12px 60px; }
+  h1 { font-size:21px; }
+  table { font-size:12px; }
+  th, td { padding:5px 6px; }
+  .flow { flex-direction:column; }
+  .arrow { display:none; }
+  .step { flex:1 1 auto; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>バトルシステム解説</h1>
+  <p class="lead">3人パーティ・プロセス制。とくに<b>テンション</b>の役割を中心にまとめた。</p>
+  <p class="meta">2026-12-02 時点 / 実装: <code>public/proto.html</code> に一致。将来分は「未実装」と明記。</p>
+  <nav class="toc">
+    <a href="#flow">1. ターンの流れ</a>
+    <a href="#tension">2. テンション</a>
+    <a href="#damage">3. ダメージの読み方</a>
+    <a href="#block">4. ブロック</a>
+    <a href="#orders">5. 指揮官命令</a>
+    <a href="#status">6. 状態異常</a>
+    <a href="#intent">7. 敵の意図</a>
+    <a href="#glossary">8. 用語</a>
+  </nav>
+</header>
+
+<!-- ============ 1. 流れ ============ -->
+<h2 id="flow"><span class="num">1</span>ターンの流れ</h2>
+
+<p>1ラウンドは <b>味方ターン → 敵ターン</b>。それぞれ <b>セットアップ → メイン → クリーンアップ</b> の3フェーズで、味方だけ「指揮官」が挟まる。</p>
+
+<div class="flow">
+  <div class="step"><div class="k">ALLY / SETUP</div><div class="t">セットアップ</div><div class="d">敵の意図を確認</div></div>
+  <div class="arrow">→</div>
+  <div class="step hot"><div class="k">ALLY / COMMAND</div><div class="t">指揮官</div><div class="d">命令を1回</div></div>
+  <div class="arrow">→</div>
+  <div class="step"><div class="k">ALLY / MAIN</div><div class="t">メイン</div><div class="d">3人が1行動ずつ<br>順番は選べる</div></div>
+  <div class="arrow">→</div>
+  <div class="step"><div class="k">ALLY / CLEANUP</div><div class="t">クリーンアップ</div><div class="d">毒・再生<br>敵ブロックを0</div></div>
+  <div class="arrow">→</div>
+  <div class="step"><div class="k">ENEMY</div><div class="t">敵ターン</div><div class="d">セットアップ→メイン→<br>クリーンアップ</div></div>
+</div>
+
+<div class="card">
+  <p class="mini"><b>ブロックの消えるタイミング</b>は「相手のクリーンアップ」。味方は敵クリーンアップで0、敵は味方クリーンアップで0。<br>
+  <span class="note">例: ガルドが張ったブロックは、そのターンの敵メインを守り、敵クリーンアップで消える。</span></p>
+</div>
+
+<!-- ============ 2. テンション ============ -->
+<h2 id="tension"><span class="num">2</span>テンション</h2>
+
+<div class="card gold">
+  <p style="font-size:16px;margin:0 0 6px;"><b>ひとことで: テンションは「必殺の燃料」。</b></p>
+  <p class="note" style="margin:0;">溜めても、それ自体では何も起きない。強い技を使うための<b>コスト</b>だけ。0〜6のゲージで、<b>キャラごと</b>に持つ。</p>
+</div>
+
+<h3>増える・減る</h3>
+<table>
+  <thead><tr><th style="width:32%">きっかけ</th><th style="width:18%">増減</th><th>条件</th></tr></thead>
+  <tbody>
+    <tr><td><b>ためる</b>（全員の共通行動）</td><td><span class="tag up">+2</span></td><td>同時にブロック4も得る。1ターン1行動を使う</td></tr>
+    <tr><td><b>敵の攻撃を受ける</b></td><td><span class="tag up">+1</span></td><td>HPダメージが1以上出たとき。1ラウンドに1回だけ</td></tr>
+    <tr><td><b>意気昂揚</b>（指揮官命令）</td><td><span class="tag up">+1</span></td><td>毎ターン使える。味方1人を指定</td></tr>
+    <tr><td><b>必殺</b>（ユウの技）</td><td><span class="tag down">−3</span></td><td>テンション3以上でないと選べない</td></tr>
+  </tbody>
+</table>
+
+<div class="grid3">
+  <div class="card mini">
+    <h4>上限は6</h4>
+    <p style="margin:6px 0;"><span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span></p>
+    <p><b>6</b> で満タン。ためる（+2）や意気昂揚（+1）であふれた分は切り捨て。6のときに使っても増えない。</p>
+  </div>
+  <div class="card mini">
+    <h4>キャラごと</h4>
+    <p>共有ゲージではない。ユウが溜めても、ガルドやセラのテンションは増えない。</p>
+    <p>いま<b>使うのはユウの必殺だけ</b>（ガルド・セラは供給役）。</p>
+  </div>
+  <div class="card mini">
+    <h4>戦闘ごとに0</h4>
+    <p>戦闘が終わるとリセット。遠征中も持ち越さない（<span class="note">仕様。大必殺など将来分は未実装</span>）。</p>
+    <p>開始時はシナリオで決まる（序盤0／終盤 ガルド2・ユウ2・セラ1）。</p>
+  </div>
+</div>
+
+<h3>どこに表示される</h3>
+<div class="card">
+  <p>キャラカードのHPバーの下に<b>6つのピップ</b>。光っている数がテンション。</p>
+  <p style="margin:10px 0 4px;">
+    <span class="small">ガルド</span> <span class="pips"><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i></span>
+    <span class="small" style="margin-left:14px;">ユウ</span> <span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span>
+    <span class="small" style="margin-left:14px;">セラ</span> <span class="pips"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></span>
+  </p>
+  <p class="note">キャラの行動ボタンには「テン3」のようにコストも出る。足りないとボタンが暗くなる。</p>
+</div>
+
+<h3>3ターンの例（ユウの必殺を撃つまで）</h3>
+<div class="card">
+  <ol style="margin:0;">
+    <li><b>R1 味方メイン:</b> ユウが「ためる」→ テンション <b>0 → 2</b>（ブロック4も得る）</li>
+    <li><b>R1 敵メイン:</b> ユウが攻撃を受けてHPダメージ → <b>2 → 3</b></li>
+    <li><b>R2 指揮官:</b> 意気昂揚をユウに → <b>3 → 4</b></li>
+    <li><b>R2 味方メイン:</b> ユウが「必殺」→ 3消費して <b>4 → 1</b>。9×2ダメージ</li>
+  </ol>
+  <p class="note" style="margin:10px 0 0;">ポイント: 1ターン目に攻撃を捨てた分が、2ターン目の必殺になる。防御・ためるが「投資」になる設計。</p>
+</div>
+
+<div class="card cyan">
+  <h4 style="margin:0 0 6px;color:var(--cyan);font-size:14px;">よくある勘違い</h4>
+  <ul class="mini" style="margin:0;">
+    <li>テンションが高いと<b>ダメージが増えるわけではない</b>。増えるのは「必殺を選べるか」だけ。</li>
+    <li>被弾の+1は<b>HPダメージが出たときだけ</b>。ブロックで受けきると増えない。</li>
+    <li>被弾の+1は<b>1ラウンド1回</b>。多段で2発受けても+1。</li>
+    <li>テンションは<b>戦闘ごとに0</b>。遠征をまたいで持ち越さない。</li>
+    <li>「ためる」は<b>上限6で切り捨て</b>。満タン近くで使うと損。</li>
+  </ul>
+</div>
+
+<!-- ============ 3. ダメージ ============ -->
+<h2 id="damage"><span class="num">3</span>ダメージの読み方</h2>
+
+<p><b>会心はない</b>。表示された予想がそのまま実ダメージになる。</p>
+
+<div class="grid2">
+  <div class="card">
+    <h4 style="margin:0 0 6px;">期待（行動ボタン）</h4>
+    <p><code>floor(基礎 + ATK×0.5) × 攻撃上昇</code></p>
+    <p class="note">自分の火力だけ。相手の防御・ブロック・弱点は含めない。</p>
+  </div>
+  <div class="card">
+    <h4 style="margin:0 0 6px;">予想（対象選択）</h4>
+    <p><code>max(1, floor((基礎 + ATK×0.5) × 攻撃上昇 × 弱点 − 相手DEF))</code></p>
+    <p class="note">そこからブロックを引く。多段は1ヒットずつ、ブロックはヒットごとに消費。</p>
+  </div>
+</div>
+
+<table>
+  <thead><tr><th>技</th><th>基礎</th><th>期待</th><th>予想（DEF2の敵）</th></tr></thead>
+  <tbody>
+    <tr><td>攻撃（ユウ）</td><td>4</td><td>10</td><td>8</td></tr>
+    <tr><td>盾撃（ガルド）</td><td>6 + ブロック4</td><td>10</td><td>8</td></tr>
+    <tr><td>連撃（ユウ）</td><td>5×2</td><td>11×2（計22）</td><td>9×2 = 18</td></tr>
+    <tr><td>必殺（ユウ）</td><td>9×2</td><td>15×2（計30）</td><td>13×2 = 26</td></tr>
+  </tbody>
+</table>
+<p class="note">弱点看破（+20%）が乗ると、DEF適用前に1.2倍される。連撃なら 9 → 11 になり、計22。</p>
+
+<!-- ============ 4. ブロック ============ -->
+<h2 id="block"><span class="num">4</span>ブロック</h2>
+
+<div class="card">
+  <ul style="margin:0;">
+    <li>ダメージは<b>ブロック → HP</b> の順に受ける。ブロックは加算。</li>
+    <li><b>相手のクリーンアップで0</b>。自分のクリーンアップでは消えない。</li>
+    <li>防御で+8、ためるで+4、盾撃で+4、挑発で+6（いずれも現状の値）。</li>
+    <li><b>盾崩し</b>を受けた敵は、そのターン防御でブロックを得られない。</li>
+  </ul>
+</div>
+
+<!-- ============ 5. 命令 ============ -->
+<h2 id="orders"><span class="num">5</span>指揮官命令</h2>
+
+<p>指揮官フェーズに<b>1回</b>だけ。キャラの行動は消費しない。<b>テンションは消費しない</b>。</p>
+
+<div class="card gold">
+  <p style="margin:0;"><b>使用回数は冒険単位。</b>戦闘が終わっても回復しない（原則1回）。<b>意気昂揚だけが毎ターン</b>使える。<br>
+  <span class="note">装備は4枠。意気昂揚は固定で、残り5種から3つを選ぶ（デモは序盤=意気昂揚のみ／終盤=ランダム3つ）。</span></p>
+</div>
+
+<table>
+  <thead><tr><th style="width:22%">命令</th><th>効果</th><th>対象</th><th style="width:16%">使用</th></tr></thead>
+  <tbody>
+    <tr><td><b>意気昂揚</b></td><td>テンション+1</td><td>味方1人</td><td>毎ターン</td></tr>
+    <tr><td><b>弱点看破</b></td><td>このターン、対象が受ける攻撃ダメージ+20%</td><td>敵1体</td><td>1冒険1回</td></tr>
+    <tr><td><b>盾崩し</b></td><td>ブロックを0にし、このターン防御でブロックを得られない</td><td>敵1体</td><td>1冒険1回</td></tr>
+    <tr><td><b>絶対回避</b></td><td>このターン、次に受ける攻撃を1回無効</td><td>味方1人</td><td>1冒険1回</td></tr>
+    <tr><td><b>命令再起</b></td><td>このターンもう一度行動できる</td><td>味方1人</td><td>1冒険1回</td></tr>
+    <tr><td><b>全回復</b></td><td>HPを最大まで回復し、毒・麻痺・封印を解除</td><td>味方1人</td><td>1冒険1回</td></tr>
+  </tbody>
+</table>
+
+<!-- ============ 6. 状態 ============ -->
+<h2 id="status"><span class="num">6</span>状態異常・バフ</h2>
+
+<table>
+  <thead><tr><th style="width:20%">状態</th><th>効果</th><th style="width:34%">持続・解除</th></tr></thead>
+  <tbody>
+    <tr><td><b>毒</b></td><td>クリーンアップでダメージ（敵の毒は4×3）</td><td>3ターン。清め・全回復で解除</td></tr>
+    <tr><td><b>麻痺</b></td><td>次の行動を1回スキップ</td><td>1ターン。清め・全回復で解除</td></tr>
+    <tr><td><b>封印</b></td><td>技1つが使えない</td><td>2ターン。清め・全回復で解除</td></tr>
+    <tr><td><b>攻撃上昇</b></td><td>与ダメージ ×1.25</td><td>3ターン（祝福）</td></tr>
+    <tr><td><b>再生</b></td><td>クリーンアップでHP+6</td><td>3ターン（清め）</td></tr>
+    <tr><td><b>弱点</b></td><td>受ける攻撃ダメージ+20%</td><td>このターン（味方クリーンアップで失効）</td></tr>
+    <tr><td><b>盾崩し</b></td><td>防御でブロックを得られない</td><td>このターン（敵クリーンアップで失効）</td></tr>
+    <tr><td><b>回避</b></td><td>次の被弾を1回無効</td><td>1ターン（絶対回避）</td></tr>
+  </tbody>
+</table>
+
+<!-- ============ 7. 敵の意図 ============ -->
+<h2 id="intent"><span class="num">7</span>敵の意図</h2>
+
+<p>敵カードに「何をするか」と「誰を狙うか」が出る。対象は<b>敵クリーンアップで決定</b>され、次の味方セットアップで公開される。</p>
+
+<div class="grid2">
+  <div class="card">
+    <p style="margin:0;"><b>攻撃 14 → ガルド</b><br><span class="note">ガルドに14（DEFを引いて着弾）</span></p>
+    <p style="margin:8px 0 0;"><b>毒 4×3 → セラ</b><br><span class="note">セラに毒を3ターン</span></p>
+    <p style="margin:8px 0 0;"><b>防御 10</b><br><span class="note">自分にブロック10</span></p>
+  </div>
+  <div class="card">
+    <p class="note" style="margin:0;">挑発すると、<b>攻撃・大技の対象がガルドに切り替わる</b>（毒・封印・麻痺は対象外）。<br>
+    対象が倒れた場合は、解決時に生存者から選び直す。</p>
+  </div>
+</div>
+
+<!-- ============ 8. 用語 ============ -->
+<h2 id="glossary"><span class="num">8</span>用語</h2>
+
+<table>
+  <thead><tr><th style="width:22%">用語</th><th>意味</th></tr></thead>
+  <tbody>
+    <tr><td><b>期待</b></td><td>行動ボタンに出る、自分の火力だけの数値</td></tr>
+    <tr><td><b>予想</b></td><td>対象選択中に出る、防御・ブロック・弱点込みの実ダメージ</td></tr>
+    <tr><td><b>テンション</b></td><td>キャラごとの0〜6ゲージ。必殺のコスト。溜めても効果はない</td></tr>
+    <tr><td><b>ブロック</b></td><td>ダメージを先に吸収する値。相手のクリーンアップで0</td></tr>
+    <tr><td><b>意図</b></td><td>敵が次にすること。行動の種類・数値・対象</td></tr>
+    <tr><td><b>ロードアウト</b></td><td>命令の装備枠（4枠）。キャラの武器・防具とは別</td></tr>
+    <tr><td><b>冒険</b></td><td>ダンジョンに入って戻るまで。命令の使用回数はここで回復しない</td></tr>
+  </tbody>
+</table>
+
+<hr>
+<p class="footer">
+  この資料は試作 <code>public/proto.html</code> の実装に合わせている。数値は調整で変わる。<br>
+  未実装: 凍結・混乱・貫通・拒絶・精神統一、大技の1ラウンド前予告、気絶復帰、レベルアップ、キャラの装備。
+</p>
+
+</div>
+</body>
+</html>

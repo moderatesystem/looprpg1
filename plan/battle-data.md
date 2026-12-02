@@ -1,6 +1,7 @@
 # バトルデータ一覧（2026-11-30）
 
 実装: `public/proto.html` / 仕様: `plan/battle-system.md`
+解説ページ: `public/battle-guide.html`（テンション中心の読み物）
 数値は試作時点のもの。装備・バフ・状態で変わる。
 
 ## 自キャラ（素の値）
