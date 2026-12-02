@@ -271,7 +271,7 @@ const ORDERS = [
   { id:'shieldBreak', name:'盾崩し', desc:'敵1体の盾を崩す。対象のブロックを0にし、このターン防御でブロックを得られない。1冒険1回。', target:'敵1体' },
   { id:'dodge', name:'絶対回避', desc:'このターン、味方1人が次に受ける攻撃を1回無効にする。1冒険1回。', target:'味方1人' },
   { id:'again', name:'命令再起', desc:'味方1人がこのターンもう一度行動できる。1冒険1回。', target:'味方1人' },
-  { id:'fullHeal', name:'全回復', desc:'味方1人のHPを最大まで回復する。状態異常は治さない。1冒険1回。', target:'味方1人' },
+  { id:'fullHeal', name:'全回復', desc:'味方1人のHPを最大まで回復し、状態異常を解除する。1冒険1回。', target:'味方1人' },
 ];
 
 const SCENARIOS = {
@@ -852,17 +852,20 @@ function applyOrder(id, target) {
     emit(ev, `指揮官：命令再起！ ${target.name}はもう一度動ける`, null, { kind:'good' });
   } else if (id === 'fullHeal') {
     if (!target || target.hp <= 0) { render(); return; }
-    if (target.hp >= target.maxHp) {
-      emit(ev, `${target.name}のHPは満タンだ`, null, { kind:'bad' });
+    const amt = target.maxHp - target.hp;
+    const debuffed = ['poison', 'paralysis', 'seal'].some((k) => has(target, k));
+    if (amt <= 0 && !debuffed) {
+      emit(ev, `${target.name}はHPも状態も万全だ`, null, { kind:'bad' });
       G.pendingOrder = null;
       play(ev, () => { render(); });
       return;
     }
     G.cmdUsed.fullHeal = true;
-    const amt = target.maxHp - target.hp;
     target.hp = target.maxHp;
-    emit(ev, `指揮官：全回復！ ${target.name}のHPが全快した（+${amt}）`,
-      { side:'member', id:target.id, dmg:amt, kind:'heal' }, { kind:'good' });
+    cleanDebuffs(target);
+    const result = [amt > 0 ? `HP+${amt}` : '', debuffed ? '状態異常を解除' : ''].filter(Boolean).join('・');
+    emit(ev, `指揮官：全回復！ ${target.name}が全快した（${result}）`,
+      amt > 0 ? { side:'member', id:target.id, dmg:amt, kind:'heal' } : null, { kind:'good' });
   }
   G.pendingOrder = null;
   G.detailView = null;
@@ -1010,6 +1013,7 @@ function detailViewHtml() {
     desc = o.desc;
     const extra = (id === 'analyze' || id === 'shieldBreak' || id === 'dodge') ? ['このターン'] : [];
     meta = [`対象: ${o.target}`, id === 'cheer' ? '毎ターン' : '1冒険1回', ...extra, 'テンション消費なし'];
+    if (id === 'fullHeal') meta.push('状態異常も解除');
   } else {
     const m = currentMember();
     const s = m && allSkills(m).find((x) => x.id === id);
