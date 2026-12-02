@@ -97,6 +97,8 @@ html, body {
 .chips .st.regen { color:var(--ok); border-color:#7fffaf55; }
 .chips .st.dodge { color:var(--cyan); border-color:#6fe3ff55; }
 .chips .st.noBlock { color:var(--gold); border-color:#ffd54f55; }
+.chips .st.rage { color:#9fb0d6; border-color:var(--line); }
+.chips .st.rage.hot { color:var(--red); border-color:#ff5c7a88; }
 
 /* 行動 */
 .actorline { font-size:12px; color:var(--dim); }
@@ -376,6 +378,7 @@ function createGame(key) {
   const foes = sc.foes.map((f) => ({
     ...f, maxHp:f.hp, block:0, statuses:{}, analyzed:false,
     patternIdx:1, intent:f.pattern[0], intentTarget:null,
+    tension:0, hasRage:f.pattern.some((p) => p.type === 'big'),
   }));
   const aliveAtStart = members.filter((m) => m.hp > 0);
   for (const f of foes) f.intentTarget = aliveAtStart.length ? aliveAtStart[rnd(0, aliveAtStart.length - 1)].id : null;
@@ -722,6 +725,7 @@ function resolveAction(m, id, ev, target) {
 function memberAttack(m, skill, ev, target) {
   const hits = skill.hits || 1;
   let foe = target || null;
+  const charged = foe && foe.hasRage && foe.hp > 0 && skill.id !== 'attack' ? foe : null;
   for (let i = 0; i < hits; i += 1) {
     if (!foe || foe.hp <= 0) {
       foe = G.foes.find((f) => f.id === G.targetId && f.hp > 0) || G.foes.find((f) => f.hp > 0);
@@ -741,6 +745,10 @@ function memberAttack(m, skill, ev, target) {
       emit(ev, `${foe.name}を倒した！`, null, { kind:'good' });
       if (G.targetId === foe.id) G.targetId = (G.foes.find((f) => f.hp > 0) || {}).id;
     }
+  }
+  if (charged && charged.hp > 0) {
+    const g = gainTension(charged, 1);
+    if (g) emit(ev, `${charged.name}の怒りが高まる（怒${charged.tension}）`, null, { kind:'bad' });
   }
 }
 
@@ -776,7 +784,17 @@ function resolveEnemyIntent(f, ev) {
   const taunted = G.taunt > 0 ? G.members.find((x) => x.id === 'gald' && x.hp > 0) : null;
   const t = taunted || planned || pickAlly();
   if (!t) return;
-  const dmg = Math.max(1, i.value - t.def);
+  let value = i.value;
+  if (i.type === 'big' && f.hasRage) {
+    if (f.tension >= 3) {
+      f.tension -= 3;
+      emit(ev, `${f.name}は溜めた怒りを解放した（怒り−3）`, null, { kind:'bad' });
+    } else {
+      value = f.atk || 8;
+      emit(ev, `${f.name}は力を溜めきれず、通常攻撃に切り替えた`, null, { kind:'bad' });
+    }
+  }
+  const dmg = Math.max(1, value - t.def);
   damageMember(t, dmg, ev, f);
 }
 
@@ -973,6 +991,7 @@ function fhp(f) { return P.view?.foes?.[f.id]?.hp ?? f.hp; }
 function fblock(f) { return P.view?.foes?.[f.id]?.block ?? f.block; }
 function fstatuses(f) { return P.view?.foes?.[f.id]?.statuses ?? f.statuses; }
 function fanalyzed(f) { return P.view?.foes?.[f.id]?.analyzed ?? f.analyzed; }
+function ftension(f) { return P.view?.foes?.[f.id]?.tension ?? f.tension; }
 
 function pips(n) {
   let out = '';
@@ -1011,12 +1030,14 @@ function intentTargetName(f) {
   return t ? t.name : '';
 }
 function intentText(f) {
-  const base = intentBase(f.intent);
+  const base = intentBase(f);
   const nm = intentTargetName(f);
   return nm ? `${base} → ${nm}` : base;
 }
-function intentBase(i) {
+function intentBase(f) {
+  const i = f.intent;
   if (!i) return '—';
+  if (i.type === 'big' && f.hasRage && ftension(f) < 3) return `攻撃 ${f.atk || 8}`;
   if (i.type === 'attack') return `攻撃 ${i.value}`;
   if (i.type === 'big') return `大技 ${i.value}`;
   if (i.type === 'poison') return `毒 ${i.value}×3`;
@@ -1026,7 +1047,7 @@ function intentBase(i) {
   return '—';
 }
 function intentHtml(f) {
-  const base = esc(intentBase(f.intent));
+  const base = esc(intentBase(f));
   const nm = intentTargetName(f);
   return nm ? `${base} <span class="tg">→${esc(nm)}</span>` : base;
 }
@@ -1147,7 +1168,7 @@ function battleHtml() {
       ${badge ? `<div class="forecast">${badge}</div>` : ''}
       <div class="bar"><i style="width:${pct(hp, f.maxHp)}%"></i></div>
       <div class="nums"><span>HP ${hp}</span><span>${fblock(f) > 0 ? `🛡${fblock(f)}` : ''}</span></div>
-      <div class="chips">${statusChips(fstatuses(f))}${fanalyzed(f) ? '<span class="st atkUp">弱点1T</span>' : ''}</div>
+      <div class="chips">${statusChips(fstatuses(f))}${f.hasRage ? `<span class="st rage ${ftension(f) >= 3 ? 'hot' : ''}">怒${ftension(f)}</span>` : ''}${fanalyzed(f) ? '<span class="st atkUp">弱点1T</span>' : ''}</div>
       ${floatFor('foe', f.id)}
     </div>`;
   }).join('');
@@ -1278,7 +1299,7 @@ function snap() {
   const members = {};
   for (const m of G.members) members[m.id] = { hp:m.hp, block:m.block, tension:m.tension, statuses:cp(m.statuses) };
   const foes = {};
-  for (const f of G.foes) foes[f.id] = { hp:f.hp, block:f.block, statuses:cp(f.statuses), analyzed:f.analyzed };
+  for (const f of G.foes) foes[f.id] = { hp:f.hp, block:f.block, statuses:cp(f.statuses), analyzed:f.analyzed, tension:f.tension };
   return { members, foes };
 }
 function emit(ev, text, fx = null, opts = {}) {
