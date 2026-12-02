@@ -284,6 +284,14 @@ const ORDERS = [
 const ORDER_POOL = ['analyze', 'shieldBreak', 'dodge', 'again', 'fullHeal'];
 const INTENT_TARGETS = ['attack', 'big', 'poison', 'seal', 'paralyze'];
 
+// 序盤（Lv1）のキット。テンション技と状態異常技は終盤から
+const EARLY_SKILLS = {
+  gald: ['bash', 'taunt'],
+  yu: ['double'],
+  sera: ['heal', 'bless'],
+};
+const EARLY_COMMON = ['attack', 'guard'];
+
 const SCENARIOS = {
   early: {
     name:'序盤 1戦目', tip:'まずは敵の意図を見る。盾で受けるか、火力で攻めるか。',
@@ -377,12 +385,16 @@ function createGame(key) {
     for (const s of SKILLS[m.id]) if (s.uses) uses[m.id][s.id] = s.uses;
   }
   const orders = key === 'early' ? [] : shuffle(['cheer', ...ORDER_POOL]).slice(0, 4);
+  const skillIds = key === 'early'
+    ? EARLY_SKILLS
+    : Object.fromEntries(MEMBERS.map((m) => [m.id, SKILLS[m.id].map((s) => s.id)]));
+  const commonIds = key === 'early' ? EARLY_COMMON : COMMON.map((s) => s.id);
   return {
     key, sc, round:1, side:'ally', phase:'setup',
     order: MEMBERS.map((m) => m.id),
     queue: MEMBERS.map((m) => m.id),
     actedCount: 0,
-    members, foes, uses, targetId:foes[0].id, orders,
+    members, foes, uses, targetId:foes[0].id, orders, skillIds, commonIds,
     taunt:0, pendingOrder:null, pendingAction:null, detailView:null, cmdUsed:{ analyze:false, shieldBreak:false, dodge:false, again:false, fullHeal:false },
     extraFor:null, extraActive:null, auto:false, over:null, logOpen:false,
   };
@@ -797,7 +809,14 @@ function reorderMember(id) {
   G.queue = G.order.filter((x) => G.queue.includes(x));
   render();
 }
-function allSkills(m) { return [...SKILLS[m.id], ...COMMON]; }
+function allSkills(m) {
+  const ids = G.skillIds[m.id] || [];
+  const cids = G.commonIds || [];
+  return [
+    ...SKILLS[m.id].filter((s) => ids.includes(s.id)),
+    ...COMMON.filter((s) => cids.includes(s.id)),
+  ];
+}
 function aliveFoes() { return G.foes.filter((f) => f.hp > 0); }
 function lowestAlly() {
   return G.members.filter((m) => m.hp > 0).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0] || G.members[0];
@@ -814,7 +833,8 @@ function pickAlly() {
   return alive.length ? alive[rnd(0, alive.length - 1)] : null;
 }
 function pickSealable(t) {
-  const list = SKILLS[t.id].filter((s) => !s.uses || (G.uses[t.id][s.id] || 0) > 0);
+  const avail = G.skillIds[t.id] || [];
+  const list = SKILLS[t.id].filter((s) => avail.includes(s.id) && (!s.uses || (G.uses[t.id][s.id] || 0) > 0));
   return list.length ? list[rnd(0, list.length - 1)].id : null;
 }
 function skillName(t, sid) {
@@ -822,6 +842,7 @@ function skillName(t, sid) {
   return s ? s.name : sid;
 }
 function canUse(m, sid) {
+  if (!(G.skillIds[m.id] || []).includes(sid)) return false;
   const s = SKILLS[m.id].find((x) => x.id === sid);
   if (!s) return false;
   if (s.uses && (G.uses[m.id][sid] || 0) <= 0) return false;
