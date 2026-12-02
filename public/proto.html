@@ -107,7 +107,7 @@ html, body {
 .info:active { transform:scale(.95); }
 .orderwrap { position:relative; }
 .orderwrap .order { width:100%; height:100%; }
-.orderwrap .info { width:18px; height:18px; font-size:10px; top:auto; bottom:0; right:0; }
+.orderwrap .info { width:18px; height:18px; font-size:10px; top:1px; right:1px; }
 .actbtn {
   font-family:inherit; color:var(--text); background:#1a2444; border:1px solid var(--line);
   border-radius:9px; padding:6px 4px; text-align:center; cursor:pointer;
@@ -117,7 +117,7 @@ html, body {
 .actbtn .n { font-size:11px; }
 .actbtn .d { font-size:9px; color:var(--dim); margin-top:1px; }
 .actbtn .u { font-size:9px; color:var(--gold); margin-top:1px; }
-.orders { display:grid; grid-template-columns:repeat(auto-fit, minmax(56px, 1fr)); gap:4px; }
+.orders { display:grid; grid-template-columns:repeat(auto-fit, minmax(88px, 1fr)); gap:4px; }
 .commander { border:1px solid #3a6fd855; background:#122647; border-radius:10px; padding:8px; display:flex; flex-direction:column; gap:6px; }
 .cmd-title { font-size:11px; color:var(--gold); display:flex; justify-content:space-between; align-items:center; }
 .cmd-title span { color:var(--dim); font-size:9px; }
@@ -132,12 +132,12 @@ html, body {
 .actbtn .c { font-size:8px; color:var(--orange); margin-top:1px; }
 
 .order {
-  font-family:inherit; font-size:9px; padding:6px 18px 6px 3px; border-radius:8px; cursor:pointer;
+  font-family:inherit; font-size:9px; padding:6px 3px; border-radius:8px; cursor:pointer;
   color:var(--text); background:#0e1730; border:1px solid var(--line); text-align:center;
 }
 .order:disabled { opacity:.28; cursor:not-allowed; }
 .order.active { border-color:var(--gold); color:var(--gold); }
-.order .u { display:block; font-size:8px; color:var(--dim); text-align:left; }
+.order .u { display:block; font-size:8px; color:var(--dim); }
 
 /* ログ */
 .logwrap { display:flex; flex-direction:column; gap:4px; flex:1 1 auto; min-height:120px; }
@@ -225,7 +225,7 @@ html, body {
   .pc .pips i { width:5px; height:5px; }
   .actbtn { padding:4px 3px; }
   .actbtn .d { font-size:8px; }
-  .order { padding:4px 18px 4px 3px; }
+  .order { padding:4px 3px; }
   .dock { min-height:136px; }
   .orderbar { display:none; }
 }
@@ -267,10 +267,11 @@ const COMMON = [
 
 const ORDERS = [
   { id:'cheer', name:'意気昂揚', desc:'味方1人のテンションを+1する。毎ターン使える（無料）。', target:'味方1人' },
-  { id:'analyze', name:'弱点看破', desc:'敵1体の弱点を看破する。このターン、対象が受ける攻撃ダメージ+20%。1戦1回。', target:'敵1体' },
-  { id:'shieldBreak', name:'盾崩し', desc:'敵1体の盾を崩す。対象のブロックを0にし、このターン防御でブロックを得られない。1戦1回。', target:'敵1体' },
-  { id:'dodge', name:'絶対回避', desc:'このターン、味方1人が次に受ける攻撃を1回無効にする。1戦1回。', target:'味方1人' },
-  { id:'again', name:'命令再起', desc:'味方1人がこのターンもう一度行動できる。1戦1回。', target:'味方1人' },
+  { id:'analyze', name:'弱点看破', desc:'敵1体の弱点を看破する。このターン、対象が受ける攻撃ダメージ+20%。1冒険1回。', target:'敵1体' },
+  { id:'shieldBreak', name:'盾崩し', desc:'敵1体の盾を崩す。対象のブロックを0にし、このターン防御でブロックを得られない。1冒険1回。', target:'敵1体' },
+  { id:'dodge', name:'絶対回避', desc:'このターン、味方1人が次に受ける攻撃を1回無効にする。1冒険1回。', target:'味方1人' },
+  { id:'again', name:'命令再起', desc:'味方1人がこのターンもう一度行動できる。1冒険1回。', target:'味方1人' },
+  { id:'fullHeal', name:'全回復', desc:'味方1人のHPを最大まで回復する。状態異常は治さない。1冒険1回。', target:'味方1人' },
 ];
 
 const SCENARIOS = {
@@ -370,7 +371,7 @@ function createGame(key) {
     queue: MEMBERS.map((m) => m.id),
     actedCount: 0,
     members, foes, uses, targetId:foes[0].id,
-    taunt:0, pendingOrder:null, pendingAction:null, detailView:null, cmdUsed:{ analyze:false, shieldBreak:false, dodge:false, again:false },
+    taunt:0, pendingOrder:null, pendingAction:null, detailView:null, cmdUsed:{ analyze:false, shieldBreak:false, dodge:false, again:false, fullHeal:false },
     extraFor:null, extraActive:null, auto:false, over:null, logOpen:false,
   };
 }
@@ -849,6 +850,19 @@ function applyOrder(id, target) {
     G.cmdUsed.again = true;
     G.extraFor = target.id;
     emit(ev, `指揮官：命令再起！ ${target.name}はもう一度動ける`, null, { kind:'good' });
+  } else if (id === 'fullHeal') {
+    if (!target || target.hp <= 0) { render(); return; }
+    if (target.hp >= target.maxHp) {
+      emit(ev, `${target.name}のHPは満タンだ`, null, { kind:'bad' });
+      G.pendingOrder = null;
+      play(ev, () => { render(); });
+      return;
+    }
+    G.cmdUsed.fullHeal = true;
+    const amt = target.maxHp - target.hp;
+    target.hp = target.maxHp;
+    emit(ev, `指揮官：全回復！ ${target.name}のHPが全快した（+${amt}）`,
+      { side:'member', id:target.id, dmg:amt, kind:'heal' }, { kind:'good' });
   }
   G.pendingOrder = null;
   G.detailView = null;
@@ -977,6 +991,7 @@ function orderBadge(id) {
   if (id === 'cheer') return 'テン+1';
   if (id === 'dodge') return '回避';
   if (id === 'again') return '追加行動';
+  if (id === 'fullHeal') return '全快';
   return '';
 }
 
@@ -994,7 +1009,7 @@ function detailViewHtml() {
     name = o.name;
     desc = o.desc;
     const extra = (id === 'analyze' || id === 'shieldBreak' || id === 'dodge') ? ['このターン'] : [];
-    meta = [`対象: ${o.target}`, id === 'cheer' ? '毎ターン' : '1戦1回', ...extra, 'テンション消費なし'];
+    meta = [`対象: ${o.target}`, id === 'cheer' ? '毎ターン' : '1冒険1回', ...extra, 'テンション消費なし'];
   } else {
     const m = currentMember();
     const s = m && allSkills(m).find((x) => x.id === id);
