@@ -117,7 +117,7 @@ html, body {
 .actbtn .n { font-size:11px; }
 .actbtn .d { font-size:9px; color:var(--dim); margin-top:1px; }
 .actbtn .u { font-size:9px; color:var(--gold); margin-top:1px; }
-.orders { display:grid; grid-template-columns:repeat(auto-fit, minmax(88px, 1fr)); gap:4px; }
+.orders { display:grid; grid-template-columns:repeat(auto-fit, minmax(76px, 1fr)); gap:4px; }
 .commander { border:1px solid #3a6fd855; background:#122647; border-radius:10px; padding:8px; display:flex; flex-direction:column; gap:6px; }
 .cmd-title { font-size:11px; color:var(--gold); display:flex; justify-content:space-between; align-items:center; }
 .cmd-title span { color:var(--dim); font-size:9px; }
@@ -236,6 +236,11 @@ html, body {
 <script type="module">
 /* ================= データ ================= */
 const rnd = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
+const shuffle = (arr) => {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i -= 1) { const j = rnd(0, i); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+};
 
 const MEMBERS = [
   { id:'gald', name:'ガルド', role:'盾', img:'/assets/npcs/role-guard.png', hp:55, atk:8, def:3 },
@@ -273,6 +278,8 @@ const ORDERS = [
   { id:'again', name:'命令再起', desc:'味方1人がこのターンもう一度行動できる。1冒険1回。', target:'味方1人' },
   { id:'fullHeal', name:'全回復', desc:'味方1人のHPを最大まで回復し、状態異常を解除する。1冒険1回。', target:'味方1人' },
 ];
+
+const ORDER_POOL = ['analyze', 'shieldBreak', 'dodge', 'again', 'fullHeal'];
 
 const SCENARIOS = {
   early: {
@@ -365,12 +372,13 @@ function createGame(key) {
     uses[m.id] = {};
     for (const s of SKILLS[m.id]) if (s.uses) uses[m.id][s.id] = s.uses;
   }
+  const orders = key === 'early' ? ['cheer'] : ['cheer', ...shuffle(ORDER_POOL).slice(0, 3)];
   return {
     key, sc, round:1, side:'ally', phase:'setup',
     order: MEMBERS.map((m) => m.id),
     queue: MEMBERS.map((m) => m.id),
     actedCount: 0,
-    members, foes, uses, targetId:foes[0].id,
+    members, foes, uses, targetId:foes[0].id, orders,
     taunt:0, pendingOrder:null, pendingAction:null, detailView:null, cmdUsed:{ analyze:false, shieldBreak:false, dodge:false, again:false, fullHeal:false },
     extraFor:null, extraActive:null, auto:false, over:null, logOpen:false,
   };
@@ -409,6 +417,7 @@ function startScenario(key) {
   clearTimers();
   const ev = [header(SCENARIOS[key].name)];
   emit(ev, SCENARIOS[key].tip, null, { kind:'good' });
+  emit(ev, `装備した命令：${G.orders.map((id) => (ORDERS.find((o) => o.id === id) || {}).name).join('／')}`, null, { kind:'good' });
   play(ev, beginAllySetup);
 }
 
@@ -801,6 +810,7 @@ function canUse(m, sid) {
 
 function useOrder(id) {
   if (!G || G.side !== 'ally' || G.phase !== 'commander' || P.playing || G.over) return;
+  if (!G.orders.includes(id)) return;
   if (id !== 'cheer' && G.cmdUsed[id]) return;
   G.auto = false;
   G.detailView = null;
@@ -831,7 +841,7 @@ function applyOrder(id, target) {
     if (!target || target.hp <= 0) { render(); return; }
     G.cmdUsed.dodge = true;
     addStatus(target, 'dodge', 1, {});
-    emit(ev, `指揮官：絶対回避！ ${target.name}はこのターンの攻撃を1回避ける`, null, { kind:'good' });
+    emit(ev, `指揮官：絶対回避！ ${target.name}はこのターン、次の攻撃を1回避ける`, null, { kind:'good' });
   } else if (id === 'analyze') {
     const t = (target && target.hp > 0) ? target : (G.foes.find((f) => f.id === G.targetId && f.hp > 0) || aliveFoes()[0]);
     if (!t) { render(); return; }
@@ -970,7 +980,9 @@ function actionButtons(m) {
 }
 
 function orderButtons() {
-  return ORDERS.map((o) => {
+  return G.orders.map((oid) => {
+    const o = ORDERS.find((x) => x.id === oid);
+    if (!o) return '';
     const used = o.id !== 'cheer' && G.cmdUsed[o.id];
     const active = G.pendingOrder === o.id;
     return `<div class="orderwrap">
@@ -1104,7 +1116,7 @@ function battleHtml() {
 
   const commander = inCommander
     ? `<div class="commander">
-        <div class="cmd-title">指揮官 <span>命令は1回</span></div>
+        <div class="cmd-title">指揮官 <span>装備 ${G.orders.length}・命令は1回</span></div>
         <div class="orders">${orderButtons()}</div>
         <button class="btn ghost skipbtn" data-act="skip-commander" ${P.playing ? 'disabled' : ''}>待機して味方へ</button>
       </div>`
