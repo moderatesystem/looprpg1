@@ -163,7 +163,7 @@ hr { border:0; border-top:1px solid var(--line); margin:26px 0; }
     <tr><td><b>ためる</b>（全員の共通行動）</td><td><span class="tag up">+2</span></td><td>同時にブロック4も得る。1ターン1行動を使う</td></tr>
     <tr><td><b>敵の攻撃を受ける</b></td><td><span class="tag up">+1</span></td><td>HPダメージが1以上出たとき。1ラウンドに1回だけ</td></tr>
     <tr><td><b>意気昂揚</b>（指揮官命令）</td><td><span class="tag up">+1</span></td><td>毎ターン使える。味方1人を指定</td></tr>
-    <tr><td><b>必殺</b>（ユウの技）</td><td><span class="tag down">−3</span></td><td>テンション3以上でないと選べない</td></tr>
+    <tr><td><b>必殺・城壁・祈り</b>（3人の技）</td><td><span class="tag down">−3</span></td><td>テンション3以上でないと選べない</td></tr>
   </tbody>
 </table>
 
@@ -176,7 +176,7 @@ hr { border:0; border-top:1px solid var(--line); margin:26px 0; }
   <div class="card mini">
     <h4>キャラごと</h4>
     <p>共有ゲージではない。ユウが溜めても、ガルドやセラのテンションは増えない。</p>
-    <p>いま<b>使うのはユウの必殺だけ</b>（ガルド・セラは供給役）。</p>
+    <p><b>3人ともテンション技を持つ</b>（必殺・城壁・祈り）。誰に溜めさせるかが判断になる。</p>
   </div>
   <div class="card mini">
     <h4>戦闘ごとに0</h4>
@@ -184,6 +184,17 @@ hr { border:0; border-top:1px solid var(--line); margin:26px 0; }
     <p>開始時はシナリオで決まる（序盤0／終盤 ガルド2・ユウ2・セラ1）。</p>
   </div>
 </div>
+
+<h3>テンションを使う技（3人とも持つ）</h3>
+<table>
+  <thead><tr><th style="width:20%">キャラ</th><th style="width:24%">技</th><th style="width:14%">コスト</th><th>効果</th></tr></thead>
+  <tbody>
+    <tr><td>ユウ</td><td><b>必殺</b></td><td><span class="tag down">−3</span></td><td>9×2ダメージ。1戦1回</td></tr>
+    <tr><td>ガルド</td><td><b>城壁</b></td><td><span class="tag down">−3</span></td><td>味方全員にブロック8。1戦1回</td></tr>
+    <tr><td>セラ</td><td><b>祈り</b></td><td><span class="tag down">−3</span></td><td>味方全員のHPを10回復。1戦1回</td></tr>
+  </tbody>
+</table>
+<p class="note">全員がテンションを使うので、意気昂揚は「<b>誰にテンションを渡すか</b>」を選ぶ命令になる。</p>
 
 <h3>どこに表示される</h3>
 <div class="card">
@@ -266,7 +277,7 @@ hr { border:0; border-top:1px solid var(--line); margin:26px 0; }
 
 <div class="card gold">
   <p style="margin:0;"><b>使用回数は冒険単位。</b>戦闘が終わっても回復しない（原則1回）。<b>意気昂揚だけが毎ターン</b>使える。<br>
-  <span class="note">装備は4枠。意気昂揚は固定で、残り5種から3つを選ぶ（デモは序盤=意気昂揚のみ／終盤=ランダム3つ）。</span></p>
+  <span class="note">装備は4枠。6種から4つを選ぶ（固定枠なし）。デモは序盤=命令なし（自動で流れる）／終盤=ランダム4つ。</span></p>
 </div>
 
 <table>

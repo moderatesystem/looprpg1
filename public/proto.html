@@ -120,6 +120,7 @@ html, body {
 .actbtn .u { font-size:9px; color:var(--gold); margin-top:1px; }
 .orders { display:grid; grid-template-columns:repeat(auto-fit, minmax(76px, 1fr)); gap:4px; }
 .commander { border:1px solid #3a6fd855; background:#122647; border-radius:10px; padding:8px; display:flex; flex-direction:column; gap:6px; }
+.orderempty { margin:0; font-size:11px; color:var(--dim); line-height:1.6; }
 .cmd-title { font-size:11px; color:var(--gold); display:flex; justify-content:space-between; align-items:center; }
 .cmd-title span { color:var(--dim); font-size:9px; }
 .skipbtn { font-size:11px; padding:7px 8px; }
@@ -251,6 +252,7 @@ const SKILLS = {
   gald: [
     { id:'bash', name:'盾撃', icon:'🛡', desc:'攻撃＋ブロック4。1戦2回。', base:6, block:4, uses:2 },
     { id:'taunt', name:'挑発', icon:'📣', desc:'敵の狙いを自分に集め、ブロック6。1戦2回。', block:6, taunt:true, uses:2 },
+    { id:'wall', name:'城壁', icon:'🏰', desc:'テンション3を消費し、味方全員にブロック8。1戦1回。', block:8, party:true, tension:3, uses:1 },
   ],
   yu: [
     { id:'double', name:'連撃', icon:'🗡', desc:'5×2ダメージ。1戦2回。', base:5, hits:2, uses:2 },
@@ -260,6 +262,7 @@ const SKILLS = {
     { id:'heal', name:'いやし', icon:'✚', desc:'味方1人を14回復。1戦2回。', heal:14, uses:2 },
     { id:'bless', name:'祝福', icon:'✨', desc:'味方1人の与ダメージ+25%（3ターン）。1戦1回。', buff:'atkUp', uses:1 },
     { id:'cleanse', name:'清め', icon:'🧼', desc:'味方1人の状態異常を解除し、再生6×3を付与。1戦1回。', cleanse:true, uses:1 },
+    { id:'prayer', name:'祈り', icon:'🙏', desc:'テンション3を消費し、味方全員のHPを10回復。1戦1回。', heal:10, party:true, tension:3, uses:1 },
   ],
 };
 
@@ -373,7 +376,7 @@ function createGame(key) {
     uses[m.id] = {};
     for (const s of SKILLS[m.id]) if (s.uses) uses[m.id][s.id] = s.uses;
   }
-  const orders = key === 'early' ? ['cheer'] : ['cheer', ...shuffle(ORDER_POOL).slice(0, 3)];
+  const orders = key === 'early' ? [] : shuffle(['cheer', ...ORDER_POOL]).slice(0, 4);
   return {
     key, sc, round:1, side:'ally', phase:'setup',
     order: MEMBERS.map((m) => m.id),
@@ -418,7 +421,7 @@ function startScenario(key) {
   clearTimers();
   const ev = [header(SCENARIOS[key].name)];
   emit(ev, SCENARIOS[key].tip, null, { kind:'good' });
-  emit(ev, `装備した命令：${G.orders.map((id) => (ORDERS.find((o) => o.id === id) || {}).name).join('／')}`, null, { kind:'good' });
+  if (G.orders.length) emit(ev, `装備した命令：${G.orders.map((id) => (ORDERS.find((o) => o.id === id) || {}).name).join('／')}`, null, { kind:'good' });
   play(ev, beginAllySetup);
 }
 
@@ -434,11 +437,16 @@ function beginCommander() {
   if (G.over) return endBattle();
   G.side = 'ally'; G.phase = 'commander'; G.pendingOrder = null; G.pendingAction = null; G.detailView = null;
   const ev = [header('味方 指揮官')];
-  emit(ev, '命令を選ぶ（1回）');
+  emit(ev, G.orders.length ? '命令を選ぶ（1回）' : '使える命令はない（まだ装備していない）');
   play(ev, () => {
+    if (!G.orders.length) { beginAllyMain(); return; }
     if (G.auto) {
-      const t = G.members.filter((m) => m.hp > 0).sort((a, b) => b.atk - a.atk)[0];
-      if (t) { setTimeout(() => { if (G.auto) applyOrder('cheer', t); else render(); }, 250); return; }
+      if (G.orders.includes('cheer')) {
+        const t = G.members.filter((m) => m.hp > 0).sort((a, b) => b.atk - a.atk)[0];
+        if (t) { setTimeout(() => { if (G.auto) applyOrder('cheer', t); else render(); }, 250); return; }
+      }
+      setTimeout(() => { if (G.auto) skipCommander(); else render(); }, 250);
+      return;
     }
     render();
   });
@@ -581,6 +589,7 @@ function beginEnemyCleanup() {
 /* ================= 行動解決 ================= */
 function skillTarget(skill) {
   if (!skill) return 'self';
+  if (skill.party) return 'self';
   if (skill.base) return 'foe';
   if (skill.heal || skill.buff || skill.cleanse) return 'ally';
   return 'self';
@@ -614,11 +623,13 @@ function expectedText(m, skill) {
     const hits = skill.hits || 1;
     return `期待 ${per}${hits > 1 ? `×${hits}（計${per * hits}）` : ''}${skill.block ? `＋ブロック${skill.block}` : ''}`;
   }
+  if (skill.party && skill.heal) return `全員 ${skill.heal}回復`;
   if (skill.heal) return `期待 最大${skill.heal}回復`;
   if (skill.buff) return '攻撃+25% 3T';
   if (skill.cleanse) return '状態解除＋再生6×3';
   if (skill.charge) return `テン+2／ブロック${skill.block || 0}`;
   if (skill.taunt) return `挑発＋ブロック${skill.block || 0}`;
+  if (skill.party && skill.block) return `全員ブロック${skill.block}`;
   if (skill.block) return `ブロック${skill.block}`;
   return '';
 }
@@ -647,6 +658,21 @@ function resolveAction(m, id, ev, target) {
     G.taunt = 1;
     m.block += skill.block || 0;
     emit(ev, `${m.name}は挑発した（敵の狙いを自分に）`, null, { kind:'good' });
+  } else if (skill.party && skill.block) {
+    for (const t of G.members) if (t.hp > 0) t.block += skill.block;
+    emit(ev, `${m.name}の${skill.name}！ 味方全員のブロック+${skill.block}`, null, { kind:'block' });
+  } else if (skill.party && skill.heal) {
+    let healed = 0;
+    for (const t of G.members) {
+      if (t.hp <= 0) continue;
+      const amt = Math.min(skill.heal, t.maxHp - t.hp);
+      if (amt <= 0) continue;
+      t.hp += amt;
+      healed += 1;
+      emit(ev, `${m.name}の${skill.name}！ ${t.name}のHPが ${amt} 回復`,
+        { side:'member', id:t.id, dmg:amt, kind:'heal' }, { kind:'good' });
+    }
+    if (!healed) emit(ev, `${m.name}の${skill.name}！ しかし全員満タンだ`, null, { kind:'bad' });
   } else if (skill.heal) {
     const t = (target && target.hp > 0) ? target : lowestAlly();
     const amt = Math.min(skill.heal, t.maxHp - t.hp);
@@ -893,6 +919,8 @@ function chooseAuto(m) {
   if (m.id === 'sera') {
     const low = lowestAlly();
     if (low && low.hp / low.maxHp < 0.6 && canUse(m, 'heal')) return 'heal';
+    const hurt = G.members.filter((x) => x.hp > 0 && x.hp < x.maxHp).length;
+    if (m.tension >= 3 && hurt >= 2 && canUse(m, 'prayer')) return 'prayer';
     if (canUse(m, 'cleanse') && G.members.some((x) => x.hp > 0 && countDebuffs(x) > 0)) return 'cleanse';
     if (canUse(m, 'bless')) return 'bless';
     return 'attack';
@@ -902,6 +930,7 @@ function chooseAuto(m) {
     if (canUse(m, 'double')) return 'double';
     return 'attack';
   }
+  if (m.tension >= 3 && canUse(m, 'wall') && aliveFoes().length >= 2) return 'wall';
   if (canUse(m, 'taunt') && aliveFoes().length >= 2) return 'taunt';
   if (canUse(m, 'bash')) return 'bash';
   return 'attack';
@@ -1053,7 +1082,7 @@ function detailViewHtml() {
     desc = s.desc;
     const tgt = skillTarget(s);
     meta = [
-      `対象: ${tgt === 'foe' ? '敵1体' : tgt === 'ally' ? '味方1人' : '自分'}`,
+      `対象: ${s.party ? '味方全体' : tgt === 'foe' ? '敵1体' : tgt === 'ally' ? '味方1人' : '自分'}`,
       s.uses ? `残り${G.uses[m.id][s.id] || 0}回` : '使用回数なし',
     ];
     if (s.tension) meta.push(`テンション${s.tension}消費`);
@@ -1134,8 +1163,10 @@ function battleHtml() {
 
   const commander = inCommander
     ? `<div class="commander">
-        <div class="cmd-title">指揮官 <span>装備 ${G.orders.length}・命令は1回</span></div>
-        <div class="orders">${orderButtons()}</div>
+        <div class="cmd-title">指揮官 <span>${G.orders.length ? `装備 ${G.orders.length}・命令は1回` : '命令なし'}</span></div>
+        ${G.orders.length
+          ? `<div class="orders">${orderButtons()}</div>`
+          : '<p class="orderempty">まだ命令を装備していない（Lv1）。「待機して味方へ」で進む。</p>'}
         <button class="btn ghost skipbtn" data-act="skip-commander" ${P.playing ? 'disabled' : ''}>待機して味方へ</button>
       </div>`
     : '';
@@ -1197,7 +1228,7 @@ function selectHtml() {
       </button>
       <button class="scard" data-act="select" data-key="late">
         <h3>終盤 入口</h3>
-        <p>3体の敵。毒・封印・麻痺と大技。テンションを貯めて必殺を撃つ。<br>HPは同じだが、テンション2から開始。</p>
+        <p>3体の敵。毒・封印・麻痺と大技。テンションを貯めて必殺・城壁・祈りを使う。<br>HPは同じだが、テンション2から開始。</p>
       </button>
     </div>
     <p class="note">ルールは <a href="/battle-guide.html" target="_blank" style="color:#8fd3ff">バトルシステム解説</a> にまとめてあります。<br>指揮官 → 味方の順。味方をタップすると行動順を前に出せます。<br>ブロックは相手のクリーンアップで0。敵の意図は敵クリーンアップで決まり、味方セットアップで公開。<br>ログは「拡大」で全履歴。旧ボス試作は <a href="/proto-boss.html" style="color:#8fd3ff">/proto-boss.html</a>。</p>`;
