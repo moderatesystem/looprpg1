@@ -322,7 +322,7 @@ const SCENARIOS = {
 
 /* ================= 状態 ================= */
 let G = null;
-const P = { playing:false, queue:[], done:null, feed:[], view:null, fx:null, stepTimer:null, typeTimer:null, phaseText:null };
+const P = { playing:false, queue:[], done:null, feed:[], view:null, fx:null, stepTimer:null, typeTimer:null, phaseText:null, history:[] };
 
 /* ---- 効果音（WebAudioの簡易シンセ） ---- */
 let actx = null;
@@ -438,6 +438,7 @@ function tickStatuses(t, ev, isFoe) {
 function startScenario(key) {
   G = createGame(key);
   P.feed = [];
+  P.history = [];
   P.playing = false; P.queue = []; P.done = null; P.view = null; P.fx = null; P.phaseText = null;
   clearTimers();
   const ev = [header(SCENARIOS[key].name)];
@@ -534,6 +535,7 @@ function resolveNow(id, target) {
   if (G.pendingAction) G.pendingAction = null;
   G.detailView = null;
   if (target && G.foes.includes(target)) G.targetId = target.id;
+  P.history.push({ g: structuredClone(G), feedLen: P.feed.length, phaseText: P.phaseText });
   const ev = [];
   resolveAction(m, id, ev, target);
   checkEnd();
@@ -547,8 +549,23 @@ function resolveNow(id, target) {
   });
 }
 
+function undoAction() {
+  if (!G || G.over || G.side !== 'ally' || G.phase !== 'main' || P.playing || G.auto) return;
+  const h = P.history.pop();
+  if (!h) return;
+  clearTimers();
+  G = h.g;
+  G.auto = false;
+  G.pendingAction = null; G.pendingOrder = null; G.detailView = null;
+  P.playing = false; P.queue = []; P.done = null; P.view = null; P.fx = null;
+  P.phaseText = h.phaseText;
+  if (P.feed.length > h.feedLen) P.feed.length = h.feedLen;
+  render();
+}
+
 function beginAllyCleanup() {
   if (G.over) return endBattle();
+  P.history = [];
   G.side = 'ally'; G.phase = 'cleanup';
   G.extraFor = null; G.extraActive = null; G.pendingAction = null; G.pendingOrder = null; G.detailView = null;
   const ev = [header('味方 クリーンアップ')];
@@ -1242,7 +1259,7 @@ function battleHtml() {
     </div>
     <div class="foes">${foes}</div>
     <div class="party">${party}</div>
-    <div class="actorline">${actorline}<span class="spacer"></span>${inMain && !pendingAct ? `<button class="chipbtn" data-act="auto" ${P.playing ? 'disabled' : ''}>おまかせ</button>` : ''}</div>
+    <div class="actorline">${actorline}<span class="spacer"></span>${inMain && !pendingAct ? `${P.history.length && !P.playing && !G.auto ? '<button class="chipbtn" data-act="undo">↩ 1手戻る</button>' : ''}<button class="chipbtn" data-act="auto" ${P.playing ? 'disabled' : ''}>おまかせ</button>` : ''}</div>
     <div class="logwrap">
       <div class="loghead"><span>ログ</span><button class="chipbtn" data-act="log-expand">拡大</button></div>
       <div class="log ${P.playing ? 'clickable' : ''}" ${P.playing ? 'data-act="skip"' : ''}>${log}</div>
@@ -1449,6 +1466,7 @@ app.addEventListener('click', (e) => {
   }
   if (a === 'cancel-target') { G.pendingAction = null; G.pendingOrder = null; G.detailView = null; render(); return; }
   if (a === 'auto') { autoStart(); return; }
+  if (a === 'undo') { undoAction(); return; }
 });
 
 render();
