@@ -126,6 +126,7 @@ html, body {
 .cmd-title { font-size:11px; color:var(--gold); display:flex; justify-content:space-between; align-items:center; }
 .cmd-title span { color:var(--dim); font-size:9px; }
 .skipbtn { font-size:11px; padding:7px 8px; }
+.hint { font-size:11px; color:var(--cyan); background:#12264788; border:1px solid #6fe3ff33; border-radius:8px; padding:5px 8px; line-height:1.5; }
 .orderbar { font-size:10px; color:var(--dim); display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
 .orderbar span { font-size:9px; color:#6f80a8; }
 .pc.reorderable { cursor:pointer; border-color:#3a6fd8; }
@@ -296,7 +297,7 @@ const EARLY_COMMON = ['attack', 'guard'];
 
 const SCENARIOS = {
   early: {
-    name:'序盤 1戦目', tip:'まずは敵の意図を見る。盾で受けるか、火力で攻めるか。',
+    name:'序盤 1戦目', tip:'まずは敵の意図（誰に何が来るか）を見る。ガルドで受けるか、ユウで先に倒すか。',
     tension:{ gald:0, yu:0, sera:0 },
     foes:[
       { id:'e1', name:'スライム', img:'/assets/enemies/slime.png', hp:40, atk:5, def:0,
@@ -1142,6 +1143,16 @@ function detailViewHtml() {
   </div></div>`;
 }
 
+function earlyHint(actor) {
+  if (!G || G.key !== 'early' || G.round > 2) return '';
+  if (G.phase === 'setup') return '敵の意図を見る（誰に何が来るか）';
+  if (G.phase !== 'main' || !actor) return '';
+  if (actor.id === 'gald') return 'ガルド: 防御で8ブロック／挑発で狙いを集める';
+  if (actor.id === 'yu') return 'ユウ: 連撃で11×2。危なければ防御';
+  if (actor.id === 'sera') return 'セラ: いやしで14回復／祝福で与ダメ+25%';
+  return '';
+}
+
 function battleHtml() {
   const actor = currentMember();
   const inCommander = G.side === 'ally' && G.phase === 'commander';
@@ -1208,6 +1219,7 @@ function battleHtml() {
         : `<b>${actor.name}</b> の行動（${G.actedCount + 1}/3） <small>タップで前へ</small>`)
       : G.over ? '' : `${G.side === 'ally' ? '味方' : '敵'}の処理中…`;
 
+  const hint = earlyHint(actor);
   const commander = inCommander
     ? `<div class="commander">
         <div class="cmd-title">指揮官 <span>${G.orders.length ? `装備 ${G.orders.length}・命令は1回` : '命令なし'}</span></div>
@@ -1237,6 +1249,7 @@ function battleHtml() {
     </div>
     <div class="dock">
       ${commander}
+      ${hint ? `<div class="hint">💡 ${esc(hint)}</div>` : ''}
       ${(pendingAct || pending) ? `<div class="targetbar"><span>対象を選ぶ（${pendingAct ? ((pendingSkill || {}).name || '') : pendingOrderName}）</span><button class="btn ghost" data-act="cancel-target">戻る</button></div>` : ''}
       <div class="actions">${inMain && !pendingAct ? actionButtons(actor) : ''}</div>
     </div>
@@ -1271,7 +1284,7 @@ function selectHtml() {
     <div class="select">
       <button class="scard" data-act="select" data-key="early">
         <h3>序盤 1戦目</h3>
-        <p>スライムとコウモリ。まずは「意図を見る → 盾で受ける → 火力で攻める」の流れ。<br>HP55/38/32・テンション0から。</p>
+        <p>スライムとコウモリ。まずは「意図を見る → ガルドで受ける → ユウで攻める」の流れ。<br>HP55/38/32・テンション0から。</p>
       </button>
       <button class="scard" data-act="select" data-key="late">
         <h3>終盤 入口</h3>
