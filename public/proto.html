@@ -62,6 +62,7 @@ html, body {
   border:1px solid #ffd54f44; background:#ffd54f10; border-radius:5px; padding:1px 3px;
 }
 .foe .intent .tg { color:#fff; }
+.foe .intent.big { color:var(--red); border-color:#ff5c7a66; background:#ff5c7a12; }
 .foe .bar, .pc .bar { height:5px; background:#0a1124; border-radius:999px; overflow:hidden; }
 .foe .bar { margin-top:3px; }
 .foe .bar > i, .pc .bar > i { display:block; height:100%; background:var(--hp); }
@@ -303,7 +304,7 @@ const SCENARIOS = {
     tension:{ gald:0, yu:0, sera:0 },
     foes:[
       { id:'e1', name:'スライム', img:'/assets/enemies/slime.png', hp:40, atk:5, def:0,
-        pattern:[{type:'attack',value:6},{type:'attack',value:6},{type:'defend',block:6}] },
+        pattern:[{type:'attack',value:6},{type:'big',value:40,cost:0},{type:'defend',block:6}] },
       { id:'e2', name:'コウモリ', img:'/assets/enemies/bat.png', hp:32, atk:6, def:0,
         pattern:[{type:'attack',value:7},{type:'attack',value:7},{type:'defend',block:4}] },
     ],
@@ -463,7 +464,7 @@ function createGame(key) {
   const foes = sc.foes.map((f) => ({
     ...f, maxHp:f.hp, block:0, statuses:{}, analyzed:false,
     patternIdx:1, intent:f.pattern[0], intentTarget:null,
-    tension:0, hasRage:f.pattern.some((p) => p.type === 'big'),
+    tension:0, hasRage:f.pattern.some((p) => p.type === 'big' && (p.cost ?? 3) > 0),
   }));
   const aliveAtStart = members.filter((m) => m.hp > 0);
   for (const f of foes) f.intentTarget = aliveAtStart.length ? aliveAtStart[rnd(0, aliveAtStart.length - 1)].id : null;
@@ -896,9 +897,10 @@ function resolveEnemyIntent(f, ev) {
   if (!t) return;
   let value = i.value;
   if (i.type === 'big' && f.hasRage) {
-    if (f.tension >= 3) {
-      f.tension -= 3;
-      emit(ev, `${f.name}は溜めた怒りを解放した（怒り−3）`, null, { kind:'bad' });
+    const cost = i.cost ?? 3;
+    if (f.tension >= cost) {
+      f.tension -= cost;
+      emit(ev, `${f.name}は溜めた怒りを解放した（怒り−${cost}）`, null, { kind:'bad' });
     } else {
       value = f.atk || 8;
       emit(ev, `${f.name}は力を溜めきれず、通常攻撃に切り替えた`, null, { kind:'bad' });
@@ -1147,7 +1149,7 @@ function intentText(f) {
 function intentBase(f) {
   const i = f.intent;
   if (!i) return '—';
-  if (i.type === 'big' && f.hasRage && ftension(f) < 3) return `攻撃 ${f.atk || 8}`;
+  if (i.type === 'big' && f.hasRage && ftension(f) < (i.cost ?? 3)) return `攻撃 ${f.atk || 8}`;
   if (i.type === 'attack') return `攻撃 ${i.value}`;
   if (i.type === 'big') return `大技 ${i.value}`;
   if (i.type === 'poison') return `毒 ${i.value}×3`;
@@ -1254,6 +1256,11 @@ function detailViewHtml() {
 
 function earlyHint(actor) {
   if (!G || G.key !== 'early' || G.round > 2) return '';
+  const big = G.foes.find((f) => f.hp > 0 && f.intent && f.intent.type === 'big' && (!f.hasRage || ftension(f) >= (f.intent.cost ?? 3)));
+  if (big) {
+    const nm = intentTargetName(big);
+    return `大技 ${big.intent.value} が来る${nm ? `（${nm}）` : ''}。防御・挑発・いやしで凌ぐ`;
+  }
   if (G.phase === 'setup') return '敵の意図を見る（誰に何が来るか）';
   if (G.phase !== 'main' || !actor) return '';
   if (actor.id === 'gald') return 'ガルド: 防御で8ブロック／挑発で狙いを集める';
@@ -1278,6 +1285,7 @@ function battleHtml() {
   const foes = G.foes.map((f) => {
     const hp = fhp(f);
     const pickable = foePick && hp > 0;
+    const bigNow = hp > 0 && f.intent && f.intent.type === 'big' && (!f.hasRage || ftension(f) >= (f.intent.cost ?? 3));
     const badge = pickable && pendingSide === 'foe' && pendingSkill
       ? `予想 ${forecastTotal(actor, pendingSkill, f)}`
       : pickable && pending === 'analyze' ? '解析' : pickable && pending === 'shieldBreak' ? '盾崩し' : '';
@@ -1285,7 +1293,7 @@ function battleHtml() {
                  ${pickable ? `data-act="pick-foe" data-id="${f.id}"` : ''}>
       <img src="${f.img}" alt="">
       <div class="name">${esc(f.name)}</div>
-      <div class="intent">${hp > 0 ? intentHtml(f) : '—'}</div>
+      <div class="intent ${bigNow ? 'big' : ''}">${hp > 0 ? intentHtml(f) : '—'}</div>
       ${badge ? `<div class="forecast">${badge}</div>` : ''}
       <div class="bar"><i style="width:${pct(hp, f.maxHp)}%"></i></div>
       <div class="nums"><span>HP ${hp}</span><span>${fblock(f) > 0 ? `🛡${fblock(f)}` : ''}</span></div>
