@@ -368,6 +368,88 @@ function sfx(name) {
   (SFX[name] || SFX.click).forEach(([f, ms], i) => setTimeout(() => beep(f, ms), i * 60));
 }
 
+/* ---- BGM（WebAudioの簡易ループ。音源ファイル不要） ---- */
+const BGM = { timer:null, step:0, nextTime:0, master:null };
+const BGM_STEP = 0.3125; // 8分音符（96BPM）
+const BGM_CHORDS = [
+  { root:110.00, arp:[220.00, 261.63, 329.63] }, // Am
+  { root: 87.31, arp:[174.61, 220.00, 261.63] }, // F
+  { root:130.81, arp:[261.63, 329.63, 392.00] }, // C
+  { root: 98.00, arp:[196.00, 246.94, 293.66] }, // G
+];
+function bgmMaster() {
+  const c = audioCtx();
+  if (!BGM.master) {
+    BGM.master = c.createGain();
+    BGM.master.gain.value = muted ? 0 : 0.5;
+    BGM.master.connect(c.destination);
+  }
+  return BGM.master;
+}
+function bgmNote(freq, at, dur, type, vol) {
+  const c = audioCtx();
+  const o = c.createOscillator();
+  const g = c.createGain();
+  o.type = type;
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.linearRampToValueAtTime(vol, at + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  o.connect(g); g.connect(bgmMaster());
+  o.start(at); o.stop(at + dur + 0.02);
+}
+let bgmNoise = null;
+function bgmHat(at, vol) {
+  const c = audioCtx();
+  if (!bgmNoise) {
+    bgmNoise = c.createBuffer(1, Math.floor(c.sampleRate * 0.05), c.sampleRate);
+    const d = bgmNoise.getChannelData(0);
+    for (let i = 0; i < d.length; i += 1) d[i] = Math.random() * 2 - 1;
+  }
+  const src = c.createBufferSource();
+  const hp = c.createBiquadFilter();
+  const g = c.createGain();
+  src.buffer = bgmNoise;
+  hp.type = 'highpass';
+  hp.frequency.value = 6000;
+  g.gain.setValueAtTime(vol, at);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.04);
+  src.connect(hp); hp.connect(g); g.connect(bgmMaster());
+  src.start(at); src.stop(at + 0.05);
+}
+function bgmStepAt(step, at) {
+  const bar = Math.floor(step / 8) % 4;
+  const beat = step % 8;
+  const ch = BGM_CHORDS[bar];
+  if (beat === 0 || beat === 4) bgmNote(ch.root, at, 0.30, 'triangle', 0.10);
+  if (beat % 2 === 0) bgmNote(ch.arp[(beat / 2) % 3], at, 0.18, 'square', 0.013);
+  if (beat === 0 || beat === 4) bgmNote(60, at, 0.10, 'sine', 0.06);
+  if (beat % 2 === 1) bgmHat(at, 0.015);
+}
+function bgmStart() {
+  if (BGM.timer || muted) return;
+  const c = audioCtx();
+  bgmMaster();
+  BGM.step = 0;
+  BGM.nextTime = c.currentTime + 0.12;
+  BGM.timer = setInterval(() => {
+    const now = audioCtx().currentTime;
+    if (now <= 0) return;
+    if (BGM.nextTime < now - 0.5) BGM.nextTime = now + 0.05;
+    while (BGM.nextTime < now + 0.25) {
+      bgmStepAt(BGM.step, BGM.nextTime);
+      BGM.nextTime += BGM_STEP;
+      BGM.step = (BGM.step + 1) % 32;
+    }
+  }, 60);
+}
+function bgmStop() {
+  if (BGM.timer) { clearInterval(BGM.timer); BGM.timer = null; }
+}
+function bgmSetMuted(m) {
+  if (BGM.master) BGM.master.gain.value = m ? 0 : 0.5;
+}
+
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
 const pct = (n, max) => Math.max(0, Math.min(100, Math.round((n / max) * 100)));
 
@@ -441,6 +523,7 @@ function startScenario(key) {
   G = createGame(key);
   P.feed = [];
   P.history = [];
+  bgmStart();
   P.playing = false; P.queue = []; P.done = null; P.view = null; P.fx = null; P.phaseText = null;
   clearTimers();
   const ev = [header(SCENARIOS[key].name)];
@@ -1436,6 +1519,8 @@ app.addEventListener('click', (e) => {
   if (a === 'mute') {
     muted = !muted;
     try { localStorage.setItem('proto-muted', muted ? '1' : '0'); } catch (err) { /* noop */ }
+    bgmSetMuted(muted);
+    if (muted) bgmStop(); else bgmStart();
     render();
     return;
   }
