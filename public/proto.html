@@ -466,20 +466,28 @@ function bgmStepAt(step, at) {
 }
 function bgmStart() {
   if (BGM.timer || muted) return;
-  const c = audioCtx();
-  bgmMaster();
-  BGM.step = 0;
-  BGM.nextTime = c.currentTime + 0.12;
-  BGM.timer = setInterval(() => {
-    const now = audioCtx().currentTime;
-    if (now <= 0) return;
-    if (BGM.nextTime < now - 0.5) BGM.nextTime = now + 0.05;
-    while (BGM.nextTime < now + 0.25) {
-      bgmStepAt(BGM.step, BGM.nextTime);
-      BGM.nextTime += BGM_STEP;
-      BGM.step = (BGM.step + 1) % 32;
-    }
-  }, 60);
+  try {
+    const c = audioCtx();
+    bgmMaster();
+    BGM.step = 0;
+    BGM.nextTime = c.currentTime + 0.12;
+    BGM.timer = setInterval(() => {
+      try {
+        const now = audioCtx().currentTime;
+        if (now <= 0) return;
+        if (BGM.nextTime < now - 0.5) BGM.nextTime = now + 0.05;
+        while (BGM.nextTime < now + 0.25) {
+          bgmStepAt(BGM.step, BGM.nextTime);
+          BGM.nextTime += BGM_STEP;
+          BGM.step = (BGM.step + 1) % 32;
+        }
+      } catch (e) {
+        bgmStop();
+      }
+    }, 60);
+  } catch (e) {
+    bgmStop();
+  }
 }
 function bgmStop() {
   if (BGM.timer) { clearInterval(BGM.timer); BGM.timer = null; }
@@ -588,7 +596,15 @@ function startDungeon() {
   startFloor();
 }
 function startFloor() {
-  startScenario(DUNGEON.floors[RUN.floor]);
+  const key = DUNGEON.floors[RUN.floor];
+  if (!key) {
+    RUN.screen = 'clear';
+    G = null;
+    P.playing = false;
+    render();
+    return;
+  }
+  startScenario(key);
 }
 function runReward(id) {
   if (!RUN || RUN.screen !== 'reward') return;
@@ -600,15 +616,22 @@ function runReward(id) {
     RUN.def.gald += 2;
   }
   RUN.floor += 1;
-  RUN.screen = 'battle';
-  startFloor();
+  RUN.screen = 'loading';
+  G = null;
+  P.playing = false;
+  render();
+  setTimeout(() => {
+    if (!RUN || RUN.screen !== 'loading') return;
+    RUN.screen = 'battle';
+    startFloor();
+  }, 150);
 }
 function runEnd() {
   RUN = null;
   render();
 }
 function runScreenHtml() {
-  const mute = `<div class="topbar"><span class="spacer"></span><button class="chipbtn" data-act="mute">${muted ? '🔇' : '🔊'}</button></div>`;
+  const mute = `<div class="topbar"><span class="spacer"></span><button class="chipbtn" data-act="mute">${muted ? '🔇' : '🔊'}</button><button class="chipbtn" data-act="restart">はじめから</button></div>`;
   const partyLine = MEMBERS.map((m) => `${m.name} ${RUN.hp[m.id]}/${m.hp}`).join(' ・ ');
   if (RUN.screen === 'reward') {
     const cleared = RUN.floor + 1;
@@ -618,6 +641,11 @@ function runScreenHtml() {
       <p class="sub">${partyLine}</p>
       <div class="runpick">${REWARDS.map((r) => `<button class="scard" data-act="reward" data-id="${r.id}"><h3>${r.name}</h3><p>${r.desc}</p></button>`).join('')}</div>
       <p class="note">HPは持ち越し（倒れた仲間はHP1で復帰）。技の使用回数は戦闘ごとに戻る。</p>`;
+  }
+  if (RUN.screen === 'loading') {
+    return `${mute}
+      <h1 class="title">次の層へ…</h1>
+      <p class="sub">${DUNGEON.name} ${RUN.floor + 1}/${DUNGEON.floors.length}</p>`;
   }
   if (RUN.screen === 'clear') {
     return `${mute}
