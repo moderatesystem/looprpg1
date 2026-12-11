@@ -665,7 +665,7 @@ function beginAllySetup() {
   if (G.over) return endBattle();
   G.side = 'ally'; G.phase = 'setup'; G.pendingOrder = null; G.pendingAction = null; G.detailView = null;
   const ev = [header('味方 セットアップ')];
-  emit(ev, `敵の意図：${intentLine()}`);
+  emit(ev, `敵の意図（セットアップ時点）：${intentLine()}`);
   play(ev, beginCommander);
 }
 
@@ -1383,7 +1383,7 @@ function detailViewHtml() {
       s.uses ? `残り${G.uses[m.id][s.id] || 0}回` : '使用回数なし',
     ];
     if (s.tension) meta.push(`テンション${s.tension}消費`);
-    if (s.base) meta.push(expectedText(m, s));
+    if (s.base) { meta.push(expectedText(m, s)); meta.push('予想はDEF・ブロック込み'); }
   }
   return `<div class="detail" data-act="detail-close"><div class="sheet" data-act="stay">
     <div class="dhead"><h3>${icon} ${esc(name)}</h3><button class="chipbtn" data-act="detail-close">✕</button></div>
@@ -1434,7 +1434,7 @@ function battleHtml() {
       <div class="intent ${bigNow ? 'big' : ''}">${hp > 0 ? intentHtml(f) : '—'}</div>
       ${badge ? `<div class="forecast">${badge}</div>` : ''}
       <div class="bar"><i style="width:${pct(hp, f.maxHp)}%"></i></div>
-      <div class="nums"><span>HP ${hp}</span><span>${fblock(f) > 0 ? `🛡${fblock(f)}` : ''}</span></div>
+      <div class="nums"><span>HP ${hp}</span><span>DEF${f.def}${fblock(f) > 0 ? ` 🛡${fblock(f)}` : ''}</span></div>
       <div class="chips">${statusChips(fstatuses(f))}${f.hasRage ? `<span class="st rage ${ftension(f) >= 3 ? 'hot' : ''}">怒${ftension(f)}</span>` : ''}${fanalyzed(f) ? '<span class="st atkUp">弱点1T</span>' : ''}</div>
       ${floatFor('foe', f.id)}
     </div>`;
@@ -1453,7 +1453,7 @@ function battleHtml() {
       ${badge ? `<div class="forecast">${badge}</div>` : ''}
       <div class="head"><img src="${m.img}" alt=""><div><div class="name">${m.name}</div><div class="role">${m.role}</div></div></div>
       <div class="bar ${hp / m.maxHp <= 0.3 ? 'low' : ''}"><i style="width:${pct(hp, m.maxHp)}%"></i></div>
-      <div class="nums"><span>${hp}/${m.maxHp}</span><span>${mblock(m) > 0 ? `🛡${mblock(m)}` : ''}</span></div>
+      <div class="nums"><span>${hp}/${m.maxHp}</span><span>DEF${m.def}${mblock(m) > 0 ? ` 🛡${mblock(m)}` : ''}</span></div>
       <div class="pips">${pips(mtension(m))}</div>
       <div class="chips">${statusChips(mstatuses(m))}</div>
       ${floatFor('member', m.id)}
