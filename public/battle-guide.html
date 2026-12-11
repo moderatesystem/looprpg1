@@ -269,7 +269,7 @@ hr { border:0; border-top:1px solid var(--line); margin:26px 0; }
     <p class="note">そこからブロックを引く。多段は1ヒットずつ、ブロックはヒットごとに消費。</p>
   </div>
 </div>
-<p class="note"><b>DEF（防御力）はカードに表示</b>（例: DEF3）。敵の意図・味方の予想は、DEFとブロックを引いた後の<b>実際にHPへ入るダメージ</b>で表示される。</p>
+<p class="note"><b>DEF（防御力）はカードに表示</b>（例: DEF3）。敵の意図は「<b>攻撃値 → 対象（-DEF）</b>」、味方の予想はDEF・ブロックを引いた後のHPダメージで表示される。</p>
 
 <table>
   <thead><tr><th>技</th><th>基礎</th><th>期待</th><th>予想（DEF2の敵）</th></tr></thead>
@@ -336,11 +336,11 @@ hr { border:0; border-top:1px solid var(--line); margin:26px 0; }
 <!-- ============ 7. 敵の意図 ============ -->
 <h2 id="intent"><span class="num">7</span>敵の意図</h2>
 
-<p>敵カードに「何をするか」「誰を狙うか」「実際に入るダメージ」が出る。数値は<b>DEFと現在のブロックを引いたHPダメージ</b>。対象は<b>敵クリーンアップで決定</b>され、次の味方セットアップで公開される。</p>
+<p>敵カードに「何をするか」「誰を狙うか」が出る。数値は<b>攻撃値</b>で、対象のDEFを括弧に出す（例: <b>攻撃7→ガルド(-3)</b>）。ブロックはカードの🛡で確認。対象は<b>敵クリーンアップで決定</b>され、次の味方セットアップで公開される。</p>
 
 <div class="grid2">
   <div class="card">
-    <p style="margin:0;"><b>攻撃 11 → ガルド</b><br><span class="note">ガルドのDEF3を引いた値。ブロックがあるとさらに減る</span></p>
+    <p style="margin:0;"><b>攻撃14→ガルド(-3)</b><br><span class="note">14からDEF3を引いて11。ブロックはカードの🛡でさらに減る</span></p>
     <p style="margin:8px 0 0;"><b>毒 4×3 → セラ</b><br><span class="note">セラに毒を3ターン</span></p>
     <p style="margin:8px 0 0;"><b>防御 10</b><br><span class="note">自分にブロック10</span></p>
   </div>

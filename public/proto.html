@@ -1272,24 +1272,23 @@ function intentTargetName(f) {
   const t = intentEffectiveTarget(f);
   return t ? t.name : '';
 }
-function intentDamageValue(f, raw) {
+function intentDefSuffix(f) {
+  const i = f.intent;
+  if (!i || (i.type !== 'attack' && i.type !== 'big')) return '';
   const t = intentEffectiveTarget(f);
-  if (!t) return raw;
-  let dmg = Math.max(1, raw - t.def);
-  if (t.block > 0) dmg = Math.max(0, dmg - t.block);
-  return dmg;
+  return t && t.def > 0 ? `(-${t.def})` : '';
 }
 function intentText(f) {
   const base = intentBase(f);
   const nm = intentTargetName(f);
-  return nm ? `${base} → ${nm}` : base;
+  return nm ? `${base} → ${nm}${intentDefSuffix(f)}` : base;
 }
 function intentBase(f) {
   const i = f.intent;
   if (!i) return '—';
-  if (i.type === 'big' && f.hasRage && ftension(f) < (i.cost ?? 3)) return `攻撃 ${intentDamageValue(f, f.atk || 8)}`;
-  if (i.type === 'attack') return `攻撃 ${intentDamageValue(f, i.value)}`;
-  if (i.type === 'big') return `大技 ${intentDamageValue(f, i.value)}`;
+  if (i.type === 'big' && f.hasRage && ftension(f) < (i.cost ?? 3)) return `攻撃 ${f.atk || 8}`;
+  if (i.type === 'attack') return `攻撃 ${i.value}`;
+  if (i.type === 'big') return `大技 ${i.value}`;
   if (i.type === 'poison') return `毒 ${i.value}×3`;
   if (i.type === 'seal') return '封印';
   if (i.type === 'paralyze') return '麻痺';
@@ -1299,7 +1298,8 @@ function intentBase(f) {
 function intentHtml(f) {
   const base = esc(intentBase(f));
   const nm = intentTargetName(f);
-  return nm ? `${base} <span class="tg">→${esc(nm)}</span>` : base;
+  const suf = intentDefSuffix(f);
+  return nm ? `${base}<span class="tg">→${esc(nm)}${esc(suf)}</span>` : base;
 }
 function intentLine() {
   const list = G.foes.filter((f) => f.hp > 0).map((f) => `${f.name}: ${intentText(f)}`);
@@ -1396,8 +1396,9 @@ function earlyHint(actor) {
   if (!G || !G.sc || G.sc.kit !== 'lv1' || G.round > 2) return '';
   const big = G.foes.find((f) => f.hp > 0 && f.intent && f.intent.type === 'big' && (!f.hasRage || ftension(f) >= (f.intent.cost ?? 3)));
   if (big) {
-    const nm = intentTargetName(big);
-    return `大技 ${intentDamageValue(big, big.intent.value)} が来る${nm ? `（${nm}）` : ''}。防御・挑発・いやしで凌ぐ`;
+    const t = intentEffectiveTarget(big);
+    const suf = t ? `（${t.name}に-${t.def}）` : '';
+    return `大技 ${big.intent.value}${suf} が来る。防御・挑発・いやしで凌ぐ`;
   }
   if (G.phase === 'setup') return '敵の意図を見る（誰に何が来るか）';
   if (G.phase !== 'main' || !actor) return '';
