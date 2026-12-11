@@ -1272,23 +1272,25 @@ function intentTargetName(f) {
   const t = intentEffectiveTarget(f);
   return t ? t.name : '';
 }
-function intentDefSuffix(f) {
+function intentFinalSuffix(f) {
   const i = f.intent;
   if (!i || (i.type !== 'attack' && i.type !== 'big')) return '';
   const t = intentEffectiveTarget(f);
-  return t && t.def > 0 ? `(-${t.def})` : '';
+  if (!t) return '';
+  const raw = (i.type === 'big' && f.hasRage && ftension(f) < (i.cost ?? 3)) ? (f.atk || 8) : i.value;
+  return `(-${Math.max(1, raw - t.def)})`;
 }
 function intentText(f) {
   const base = intentBase(f);
   const nm = intentTargetName(f);
-  return nm ? `${base} → ${nm}${intentDefSuffix(f)}` : base;
+  return nm ? `${base} → ${nm}${intentFinalSuffix(f)}` : base;
 }
 function intentBase(f) {
   const i = f.intent;
   if (!i) return '—';
-  if (i.type === 'big' && f.hasRage && ftension(f) < (i.cost ?? 3)) return `攻撃 ${f.atk || 8}`;
-  if (i.type === 'attack') return `攻撃 ${i.value}`;
-  if (i.type === 'big') return `大技 ${i.value}`;
+  if (i.type === 'big' && f.hasRage && ftension(f) < (i.cost ?? 3)) return `攻撃${f.atk || 8}`;
+  if (i.type === 'attack') return `攻撃${i.value}`;
+  if (i.type === 'big') return `大技${i.value}`;
   if (i.type === 'poison') return `毒 ${i.value}×3`;
   if (i.type === 'seal') return '封印';
   if (i.type === 'paralyze') return '麻痺';
@@ -1298,7 +1300,7 @@ function intentBase(f) {
 function intentHtml(f) {
   const base = esc(intentBase(f));
   const nm = intentTargetName(f);
-  const suf = intentDefSuffix(f);
+  const suf = intentFinalSuffix(f);
   return nm ? `${base}<span class="tg">→${esc(nm)}${esc(suf)}</span>` : base;
 }
 function intentLine() {
@@ -1397,8 +1399,8 @@ function earlyHint(actor) {
   const big = G.foes.find((f) => f.hp > 0 && f.intent && f.intent.type === 'big' && (!f.hasRage || ftension(f) >= (f.intent.cost ?? 3)));
   if (big) {
     const t = intentEffectiveTarget(big);
-    const suf = t ? `（${t.name}に-${t.def}）` : '';
-    return `大技 ${big.intent.value}${suf} が来る。防御・挑発・いやしで凌ぐ`;
+    const dmg = t ? Math.max(1, big.intent.value - t.def) : big.intent.value;
+    return `大技 ${big.intent.value}（${t ? `${t.name}に-${dmg}` : `-${dmg}`}） が来る。防御・挑発・いやしで凌ぐ`;
   }
   if (G.phase === 'setup') return '敵の意図を見る（誰に何が来るか）';
   if (G.phase !== 'main' || !actor) return '';
