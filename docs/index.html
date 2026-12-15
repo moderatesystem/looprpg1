@@ -70,5 +70,20 @@
     ポート追加・変更時は、このページと <code>ai-settings/docs/local-ports.md</code> / <code>local-links.html</code> を更新する。
   </footer>
 </main>
+<script>
+(() => {
+  const protocol = location.protocol;
+  const host = location.hostname;
+  if ((protocol === 'http:' || protocol === 'https:') &&
+      host !== 'localhost' && host !== '127.0.0.1') {
+    document.querySelectorAll('a[href^="http://localhost:"]').forEach((a) => {
+      a.setAttribute('href', a.getAttribute('href').replace('http://localhost:', `http://${host}:`));
+      if (a.textContent.indexOf('localhost') !== -1) {
+        a.textContent = a.textContent.split('localhost').join(host);
+      }
+    });
+  }
+})();
+</script>
 </body>
 </html>
